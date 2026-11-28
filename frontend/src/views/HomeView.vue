@@ -39,10 +39,6 @@ onMounted(async () => {
         </li>
       </ul>
     </main>
-
-    <footer class="foot">
-      <RouterLink to="/admin">Admin</RouterLink>
-    </footer>
   </div>
 </template>
 
@@ -50,10 +46,8 @@ onMounted(async () => {
 .page {
   max-width: 64rem;
   margin: 0 auto;
-  padding: clamp(3rem, 10vw, 7rem) 1.25rem 2rem;
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
+  width: 100%;
+  padding: clamp(3rem, 10vw, 7rem) 1.25rem 4rem;
 }
 .masthead {
   margin-bottom: clamp(2.5rem, 7vw, 4.5rem);
@@ -71,9 +65,6 @@ onMounted(async () => {
   font-style: italic;
   font-size: 1.25rem;
   color: var(--muted);
-}
-main {
-  flex: 1;
 }
 .muted,
 .empty {
@@ -122,12 +113,5 @@ main {
   font-family: var(--serif);
   font-style: italic;
   color: var(--accent);
-}
-.foot {
-  margin-top: 4rem;
-  font-size: 0.875rem;
-}
-.foot a {
-  color: var(--muted);
 }
 </style>

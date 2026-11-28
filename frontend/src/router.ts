@@ -23,6 +23,9 @@ const router = createRouter({
         { path: 'timelines/:id', component: () => import('./views/AdminEditorView.vue'), props: true },
       ],
     },
+    { path: '/privacy', component: () => import('./views/PrivacyView.vue') },
+    { path: '/terms', component: () => import('./views/TermsView.vue') },
+    { path: '/imprint', component: () => import('./views/ImprintView.vue') },
     { path: '/:pathMatch(.*)*', component: () => import('./views/NotFoundView.vue') },
   ],
   // a hash (#e-<id>) is scrolled to by TimelineView once its data has loaded
