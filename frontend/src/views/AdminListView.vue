@@ -10,20 +10,56 @@ const confirmId = ref<string | null>(null)
 const busy = ref(false)
 
 const mcpUrl = `${window.location.origin}/mcp`
+const mcpCmd = `claude mcp add --scope user --transport http time-tells ${mcpUrl}`
 const urlInput = ref<HTMLInputElement | null>(null)
-const copied = ref(false)
+const cmdInput = ref<HTMLInputElement | null>(null)
+const copied = ref<'url' | 'cmd' | null>(null) // which Copy button shows "Copied"
+
+const tabs = [
+  { id: 'desktop', label: 'Claude Desktop' },
+  { id: 'code', label: 'Claude Code' },
+] as const
+type TabId = (typeof tabs)[number]['id']
+const TAB_KEY = 'tt.claudeTab'
+function savedTab(): TabId {
+  try {
+    return localStorage.getItem(TAB_KEY) === 'code' ? 'code' : 'desktop'
+  } catch {
+    return 'desktop'
+  }
+}
+const tab = ref<TabId>(savedTab())
+const tabEls = ref<HTMLButtonElement[]>([])
+
+function selectTab(id: TabId, focus = false) {
+  tab.value = id
+  try {
+    localStorage.setItem(TAB_KEY, id)
+  } catch {
+    // storage blocked: the choice just isn't remembered
+  }
+  if (focus) tabEls.value[tabs.findIndex((t) => t.id === id)]?.focus()
+}
+
+function onTabKey(e: KeyboardEvent) {
+  const i = tabs.findIndex((t) => t.id === tab.value)
+  const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key]
+  if (next === undefined) return
+  e.preventDefault()
+  selectTab(tabs[(next + tabs.length) % tabs.length].id, true)
+}
 const connections = ref<Connection[] | null>(null)
 const connHidden = ref(false)
 const connError = ref('')
 const confirmConn = ref<string | null>(null)
 
-async function copyUrl() {
+async function copyUrl(which: 'url' | 'cmd' = 'url') {
   try {
-    await navigator.clipboard.writeText(mcpUrl)
-    copied.value = true
-    setTimeout(() => (copied.value = false), 2000)
+    await navigator.clipboard.writeText(which === 'url' ? mcpUrl : mcpCmd)
+    copied.value = which
+    setTimeout(() => copied.value === which && (copied.value = null), 2000)
   } catch {
-    urlInput.value?.select() // no clipboard access: let the user copy by hand
+    ;(which === 'url' ? urlInput : cmdInput).value?.select() // no clipboard access: let the user copy by hand
   }
 }
 
@@ -84,17 +120,57 @@ async function remove(t: Timeline) {
       Create and edit timelines by chatting with Claude. Add Time Tells as a connector once, then ask Claude to build a
       timeline.
     </p>
-    <div class="url">
-      <label for="mcp-url" class="visually-hidden">Connector URL</label>
-      <input id="mcp-url" ref="urlInput" type="text" :value="mcpUrl" readonly @focus="urlInput?.select()" />
-      <button type="button" class="btn" @click="copyUrl">{{ copied ? 'Copied' : 'Copy' }}</button>
-      <span class="visually-hidden" aria-live="polite">{{ copied ? 'Copied' : '' }}</span>
+    <div class="tabs" role="tablist" aria-label="Claude app">
+      <button
+        v-for="(t, i) in tabs"
+        :id="`claude-tab-${t.id}`"
+        :key="t.id"
+        :ref="(el) => (tabEls[i] = el as HTMLButtonElement)"
+        type="button"
+        role="tab"
+        class="tab"
+        :aria-selected="tab === t.id"
+        :aria-controls="`claude-panel-${t.id}`"
+        :tabindex="tab === t.id ? 0 : -1"
+        @click="selectTab(t.id)"
+        @keydown="onTabKey"
+      >
+        {{ t.label }}
+      </button>
     </div>
-    <ol class="steps">
-      <li>In Claude, open <strong>Settings → Connectors → Add custom connector</strong>.</li>
-      <li>Paste the URL and add it.</li>
-      <li>Sign in and choose <strong>Allow</strong>.</li>
-    </ol>
+    <div
+      v-show="tab === 'desktop'"
+      id="claude-panel-desktop"
+      class="panel"
+      role="tabpanel"
+      aria-labelledby="claude-tab-desktop"
+    >
+      <div class="url">
+        <label for="mcp-url" class="visually-hidden">Connector URL</label>
+        <input id="mcp-url" ref="urlInput" type="text" :value="mcpUrl" readonly @focus="urlInput?.select()" />
+        <button type="button" class="btn" @click="copyUrl('url')">{{ copied === 'url' ? 'Copied' : 'Copy' }}</button>
+      </div>
+      <ol class="steps">
+        <li>
+          In Claude (also works on claude.ai), open <strong>Settings → Connectors → Add custom connector</strong>.
+        </li>
+        <li>Paste the URL and add it.</li>
+        <li>Sign in and choose <strong>Allow</strong>.</li>
+      </ol>
+    </div>
+    <div v-show="tab === 'code'" id="claude-panel-code" class="panel" role="tabpanel" aria-labelledby="claude-tab-code">
+      <div class="url">
+        <label for="mcp-cmd" class="visually-hidden">Command</label>
+        <input id="mcp-cmd" ref="cmdInput" type="text" :value="mcpCmd" readonly @focus="cmdInput?.select()" />
+        <button type="button" class="btn" @click="copyUrl('cmd')">{{ copied === 'cmd' ? 'Copied' : 'Copy' }}</button>
+      </div>
+      <ol class="steps">
+        <li>Run this command in your terminal.</li>
+        <li>Start Claude Code and run <code>/mcp</code>.</li>
+        <li>Choose <strong>time-tells</strong>, then <strong>Authenticate</strong>, sign in and choose <strong>Allow</strong>.</li>
+      </ol>
+    </div>
+    <span class="visually-hidden" aria-live="polite">{{ copied ? 'Copied' : '' }}</span>
     <p class="example">Make a timeline of the Apollo program with 8 events and a full story for the Moon landing.</p>
 
     <div v-if="!connHidden" class="conns">
@@ -262,6 +338,41 @@ h1 {
   min-width: 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.875rem;
+}
+.tabs {
+  display: flex;
+  gap: 1.25rem;
+  border-bottom: 1px solid var(--rule);
+}
+.tab {
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  padding: 0.4rem 0.1rem;
+  margin-bottom: -1px;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.tab:hover {
+  color: var(--ink);
+}
+.tab[aria-selected='true'] {
+  color: var(--ink);
+  border-bottom-color: var(--accent);
+}
+.panel {
+  display: grid;
+  gap: 0.75rem;
+}
+.steps code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.875em;
+  background: var(--accent-soft);
+  border-radius: var(--radius-sm);
+  padding: 0.1em 0.35em;
 }
 .steps {
   margin: 0;
