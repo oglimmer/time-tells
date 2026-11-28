@@ -63,6 +63,7 @@ func (a *App) Routes() http.Handler {
 		r.Group(func(r chi.Router) {
 			r.Use(a.requireSession)
 			r.Get("/me", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, http.StatusOK, user(r)) })
+			r.Delete("/me", a.deleteAccount)
 			r.Route("/admin", func(r chi.Router) {
 				r.Get("/timelines", a.adminList)
 				r.Post("/timelines", a.createTimeline)
@@ -204,6 +205,23 @@ func (a *App) deleteConnection(w http.ResponseWriter, r *http.Request) {
 func (a *App) logout(w http.ResponseWriter, _ *http.Request) {
 	http.SetCookie(w, a.cookie(sessionCookie, "", -1, "/"))
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// deleteAccount erases all data of the user and logs them out. Access is revoked first so a
+// partial failure never leaves MCP clients able to write; a retry finishes the rest.
+// The login itself lives at the OIDC provider; with no data left here the account is gone.
+func (a *App) deleteAccount(w http.ResponseWriter, r *http.Request) {
+	sub := user(r).Sub
+	if err := a.OAuth.DeleteUser(r.Context(), sub); err != nil {
+		serverErr(w, r, err, "account could not be deleted")
+		return
+	}
+	if err := a.Store.DeleteOwner(r.Context(), sub); err != nil {
+		serverErr(w, r, err, "account could not be deleted")
+		return
+	}
+	log.Printf("INFO account deleted for sub %q", sub)
+	a.logout(w, r)
 }
 
 func (a *App) requireSession(next http.Handler) http.Handler {

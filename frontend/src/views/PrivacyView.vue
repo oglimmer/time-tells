@@ -121,7 +121,7 @@ import LegalPage from '../components/LegalPage.vue'
 
     <h2>9. Retention</h2>
     <ul>
-      <li>Account data and timelines: retained until you delete them or ask us to delete your account.</li>
+      <li>Account data and timelines: retained until you delete them or your account.</li>
       <li>
         AI assistant connections: retained until you remove them. Access tokens expire after 1
         hour, refresh tokens after 30 days; expired tokens are deleted.
@@ -147,9 +147,10 @@ import LegalPage from '../components/LegalPage.vue'
     <h2>12. Deleting Your Data</h2>
     <p>
       You can delete your timelines, events and AI assistant connections at any time in the admin
-      area. To delete your account and all its data, send an email to
-      <a href="mailto:oglimmer@gmail.com">oglimmer@gmail.com</a> from the email address of your
-      account.
+      area. To delete your account and all its data, use "Delete account" at the bottom of the
+      admin area. This deletes everything at once and cannot be undone. If you cannot log in, send
+      an email to <a href="mailto:oglimmer@gmail.com">oglimmer@gmail.com</a> from the email address
+      of your account.
     </p>
 
     <h2>13. Children</h2>

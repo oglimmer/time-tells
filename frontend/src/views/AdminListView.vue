@@ -1,8 +1,24 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { api, errMsg, errStatus } from '../api'
+import { useUser } from '../composables/useUser'
 import { formatAgo, formatDay } from '../lib/format'
 import type { Connection, Timeline } from '../types'
+
+const { logout } = useUser()
+const confirmAccount = ref(false)
+const accountError = ref('')
+
+async function deleteAccount() {
+  busy.value = true
+  accountError.value = ''
+  try {
+    await logout(true)
+  } catch (e) {
+    accountError.value = errMsg(e, 'Your account could not be deleted. Try again.')
+    busy.value = false
+  }
+}
 
 const timelines = ref<Timeline[] | null>(null)
 const error = ref('')
@@ -233,6 +249,20 @@ async function remove(t: Timeline) {
       </div>
     </li>
   </ul>
+
+  <section class="account" aria-labelledby="account-h">
+    <h2 id="account-h">Delete account</h2>
+    <p class="muted">This deletes all your timelines, events, images and app connections. You cannot undo it.</p>
+    <p v-if="accountError" class="error" role="alert">{{ accountError }}</p>
+    <div v-if="confirmAccount" class="actions confirm" role="group" aria-label="Confirm deleting your account">
+      <span>Delete your account and all your data for good?</span>
+      <button type="button" class="btn btn-danger-solid" :disabled="busy" @click="deleteAccount">Delete everything</button>
+      <button type="button" class="btn" :disabled="busy" @click="confirmAccount = false">Cancel</button>
+    </div>
+    <div v-else class="actions">
+      <button type="button" class="btn btn-danger" @click="confirmAccount = true">Delete account</button>
+    </div>
+  </section>
 </template>
 
 <style scoped>
@@ -306,6 +336,15 @@ h1 {
   align-items: center;
   gap: 0.5rem;
   flex-wrap: wrap;
+}
+.account {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  margin-top: 4rem;
+}
+.account h2 {
+  font-size: 1.25rem;
 }
 .confirm span {
   font-size: 0.875rem;

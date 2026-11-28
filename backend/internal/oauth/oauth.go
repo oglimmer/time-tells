@@ -523,6 +523,12 @@ func (s *Server) DeleteConnection(ctx context.Context, sub, id string) error {
 	return err
 }
 
+// DeleteUser removes every grant of sub (codes and tokens cascade), so all MCP access ends at once.
+func (s *Server) DeleteUser(ctx context.Context, sub string) error {
+	_, err := s.DB.Exec(ctx, `DELETE FROM oauth_grants WHERE user_sub = $1`, sub)
+	return err
+}
+
 // Cleanup drops codes and tokens expired for more than a day, and grants left without any.
 func (s *Server) Cleanup(ctx context.Context) error {
 	_, err := s.DB.Exec(ctx, `

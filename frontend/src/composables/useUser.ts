@@ -16,8 +16,8 @@ async function loadUser(): Promise<User | null> {
   return user.value
 }
 
-async function logout() {
-  await api.logout()
+async function logout(deleteAccount = false) {
+  await (deleteAccount ? api.deleteAccount() : api.logout())
   user.value = null
   window.location.href = '/'
 }

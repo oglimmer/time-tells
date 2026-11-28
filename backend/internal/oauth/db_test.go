@@ -62,4 +62,19 @@ func TestFlowDB(t *testing.T) {
 	if _, err := s.VerifyAccessToken(ctx, tok.AccessToken); err != ErrInvalidToken {
 		t.Errorf("revoked token: %v", err)
 	}
+
+	// account deletion drops every grant, so a fresh token dies too
+	code, err = s.IssueCode(ctx, AuthRequest{ClientID: cl.ID, RedirectURI: "http://localhost:9/cb", CodeChallenge: challenge(v)}, u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tok, err = s.ExchangeCode(ctx, cl, code, "http://localhost:9/cb", v, s.Resource()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteUser(ctx, u.Sub); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.VerifyAccessToken(ctx, tok.AccessToken); err != ErrInvalidToken {
+		t.Errorf("token after DeleteUser: %v", err)
+	}
 }

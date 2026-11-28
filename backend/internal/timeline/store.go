@@ -158,6 +158,13 @@ func (s *Store) Delete(ctx context.Context, owner, id string) error {
 	return err
 }
 
+// DeleteOwner removes every timeline (events cascade) and image of owner, in one statement.
+func (s *Store) DeleteOwner(ctx context.Context, owner string) error {
+	_, err := s.DB.Exec(ctx, `WITH t AS (DELETE FROM timelines WHERE owner_sub = $1)
+		DELETE FROM images WHERE owner_sub = $1`, owner)
+	return err
+}
+
 func (s *Store) checkEvent(ctx context.Context, owner string, in *EventInput) error {
 	if err := in.normalize(); err != nil {
 		return err
