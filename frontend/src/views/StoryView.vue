@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { api, errMsg, errStatus, imageUrl } from '../api'
+import { errMsg, errStatus, imageUrl } from '../api'
 import { formatEventDate } from '../lib/format'
+import { cachedTimeline, fetchTimeline } from '../lib/timelineCache'
 import { renderMarkdown } from '../lib/markdown'
 import type { TimelineDetail } from '../types'
 
@@ -15,11 +16,12 @@ const event = computed(() => timeline.value?.events.find((e) => e.id === props.e
 const back = computed(() => `/t/${props.slug}#e-${props.eventId}`)
 
 async function load() {
-  timeline.value = null
+  // from the cache when coming from the timeline, so the first render is already the article
+  timeline.value = cachedTimeline(props.slug) ?? null
   notFound.value = false
   error.value = ''
   try {
-    timeline.value = await api.publicTimeline(props.slug)
+    if (!timeline.value) timeline.value = await fetchTimeline(props.slug)
     if (!event.value) notFound.value = true
     else document.title = `${event.value.title} · ${timeline.value.title}`
   } catch (e) {
@@ -66,7 +68,7 @@ onBeforeUnmount(() => {
             <div v-if="event.body" class="lede md" v-html="renderMarkdown(event.body)"></div>
           </header>
 
-          <figure v-if="event.imageId" class="wide">
+          <figure v-if="event.imageId" class="wide hero">
             <img :src="imageUrl(event.imageId)" :alt="event.title" decoding="async" />
           </figure>
 
@@ -182,6 +184,20 @@ figcaption {
   margin: 0.6rem auto 0;
   font-size: 0.875rem;
   color: var(--muted);
+}
+
+/* shared elements of the zoom from/to the timeline card (router.ts names the card's counterparts) */
+article {
+  view-transition-name: story-card;
+}
+.head .when {
+  view-transition-name: story-date;
+}
+.head h1 {
+  view-transition-name: story-title;
+}
+.hero img {
+  view-transition-name: story-image;
 }
 
 .bottom {

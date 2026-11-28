@@ -285,3 +285,15 @@ textarea {
 .md pre {
   text-align: start;
 }
+
+/* Timeline card <-> story zoom (see router.ts). The rest of the page keeps the default crossfade. */
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: 400ms;
+  animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+/* the article snapshot is much taller than the card: keep it inside the morphing box */
+::view-transition-group(story-card) {
+  overflow: clip;
+}

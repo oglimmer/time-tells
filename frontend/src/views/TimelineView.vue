@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { api, errMsg, errStatus, imageUrl } from '../api'
+import { errMsg, errStatus, imageUrl } from '../api'
 import { formatEventDate } from '../lib/format'
+import { cachedTimeline, fetchTimeline } from '../lib/timelineCache'
 import { renderMarkdown } from '../lib/markdown'
 import type { TimelineDetail } from '../types'
 
@@ -26,14 +27,16 @@ const span = computed(() => {
 })
 
 async function load() {
-  timeline.value = null
+  const cached = cachedTimeline(props.slug)
+  timeline.value = cached ?? null
   notFound.value = false
   error.value = ''
   try {
-    timeline.value = await api.publicTimeline(props.slug)
-    document.title = `${timeline.value.title} · Time Tells`
+    const t = cached ?? (timeline.value = await fetchTimeline(props.slug))
+    document.title = `${t.title} · Time Tells`
     await nextTick()
-    observe()
+    // reveal only on the first visit: coming back from a story the cards must be settled for the zoom back
+    if (!cached) observe()
     returnTo()
   } catch (e) {
     if (errStatus(e) === 404) notFound.value = true
