@@ -152,16 +152,15 @@ onMounted(async () => {
   overflow: hidden;
 }
 .tools {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 1fr auto;
   gap: 0.75rem;
   margin-bottom: 1.5rem;
 }
-.tools input {
-  flex: 1 1 14rem;
-}
-.tools select {
-  width: auto;
+@media (max-width: 30rem) {
+  .tools {
+    grid-template-columns: 1fr;
+  }
 }
 .meta {
   font-size: 0.8125rem;
