@@ -1,0 +1,242 @@
+package timeline
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type Timeline struct {
+	ID          string    `json:"id"`
+	Slug        string    `json:"slug"`
+	Title       string    `json:"title"`
+	Description string    `json:"description"`
+	CreatedAt   time.Time `json:"createdAt"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+}
+
+type Summary struct {
+	Timeline
+	EventCount int `json:"eventCount"`
+}
+
+type Event struct {
+	ID            string       `json:"id"`
+	TimelineID    string       `json:"timelineId"`
+	Title         string       `json:"title"`
+	EventDate     string       `json:"eventDate"`
+	DatePrecision string       `json:"datePrecision"`
+	Body          string       `json:"body"`
+	ImageID       *string      `json:"imageId"`
+	Story         []StoryBlock `json:"story"`
+}
+
+type Detail struct {
+	Timeline
+	Events []Event `json:"events"`
+}
+
+type Store struct{ DB *pgxpool.Pool }
+
+const tlCols = `t.id::text, t.slug, t.title, t.description, t.created_at, t.updated_at`
+const evCols = `e.id::text, e.timeline_id::text, e.title, to_char(e.event_date, 'YYYY-MM-DD'), e.date_precision, e.body, e.image_id::text, e.story`
+
+func scanTimeline(row pgx.Row) (Timeline, error) {
+	var t Timeline
+	err := row.Scan(&t.ID, &t.Slug, &t.Title, &t.Description, &t.CreatedAt, &t.UpdatedAt)
+	return t, notFound(err)
+}
+
+func scanEvent(row pgx.Row) (Event, error) {
+	var e Event
+	err := row.Scan(&e.ID, &e.TimelineID, &e.Title, &e.EventDate, &e.DatePrecision, &e.Body, &e.ImageID, &e.Story)
+	return e, notFound(err)
+}
+
+func notFound(err error) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	return err
+}
+
+func slugErr(err error) error {
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) && pe.Code == "23505" {
+		return ErrSlugTaken
+	}
+	return err
+}
+
+// List returns timelines newest-updated first; owner "" means all (public).
+func (s *Store) List(ctx context.Context, owner string) ([]Summary, error) {
+	rows, err := s.DB.Query(ctx, `SELECT `+tlCols+`, (SELECT count(*) FROM events e WHERE e.timeline_id = t.id)
+		FROM timelines t WHERE $1 = '' OR t.owner_sub = $1 ORDER BY t.updated_at DESC`, owner)
+	if err != nil {
+		return nil, err
+	}
+	out := []Summary{}
+	for rows.Next() {
+		var x Summary
+		if err := rows.Scan(&x.ID, &x.Slug, &x.Title, &x.Description, &x.CreatedAt, &x.UpdatedAt, &x.EventCount); err != nil {
+			return nil, err
+		}
+		out = append(out, x)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) GetBySlug(ctx context.Context, slug string) (Detail, error) {
+	t, err := scanTimeline(s.DB.QueryRow(ctx, `SELECT `+tlCols+` FROM timelines t WHERE t.slug = $1`, slug))
+	if err != nil {
+		return Detail{}, err
+	}
+	return s.withEvents(ctx, t)
+}
+
+func (s *Store) GetOwned(ctx context.Context, owner, id string) (Detail, error) {
+	if !ValidID(id) {
+		return Detail{}, ErrNotFound
+	}
+	t, err := scanTimeline(s.DB.QueryRow(ctx, `SELECT `+tlCols+` FROM timelines t WHERE t.id = $1 AND t.owner_sub = $2`, id, owner))
+	if err != nil {
+		return Detail{}, err
+	}
+	return s.withEvents(ctx, t)
+}
+
+func (s *Store) withEvents(ctx context.Context, t Timeline) (Detail, error) {
+	rows, err := s.DB.Query(ctx, `SELECT `+evCols+` FROM events e WHERE e.timeline_id = $1 ORDER BY e.event_date, e.created_at`, t.ID)
+	if err != nil {
+		return Detail{}, err
+	}
+	d := Detail{Timeline: t, Events: []Event{}}
+	for rows.Next() {
+		e, err := scanEvent(rows)
+		if err != nil {
+			return Detail{}, err
+		}
+		d.Events = append(d.Events, e)
+	}
+	return d, rows.Err()
+}
+
+func (s *Store) Create(ctx context.Context, owner string, in TimelineInput) (Timeline, error) {
+	if err := in.normalize(); err != nil {
+		return Timeline{}, err
+	}
+	t, err := scanTimeline(s.DB.QueryRow(ctx, `INSERT INTO timelines AS t (slug, title, description, owner_sub)
+		VALUES ($1, $2, $3, $4) RETURNING `+tlCols, in.Slug, in.Title, in.Description, owner))
+	return t, slugErr(err)
+}
+
+func (s *Store) Update(ctx context.Context, owner, id string, in TimelineInput) (Timeline, error) {
+	if !ValidID(id) {
+		return Timeline{}, ErrNotFound
+	}
+	if err := in.normalize(); err != nil {
+		return Timeline{}, err
+	}
+	t, err := scanTimeline(s.DB.QueryRow(ctx, `UPDATE timelines t SET slug = $3, title = $4, description = $5, updated_at = now()
+		WHERE t.id = $1 AND t.owner_sub = $2 RETURNING `+tlCols, id, owner, in.Slug, in.Title, in.Description))
+	return t, slugErr(err)
+}
+
+func (s *Store) Delete(ctx context.Context, owner, id string) error {
+	if !ValidID(id) {
+		return ErrNotFound
+	}
+	tag, err := s.DB.Exec(ctx, `DELETE FROM timelines WHERE id = $1 AND owner_sub = $2`, id, owner)
+	if err == nil && tag.RowsAffected() == 0 {
+		err = ErrNotFound
+	}
+	return err
+}
+
+func (s *Store) checkEvent(ctx context.Context, owner string, in *EventInput) error {
+	if err := in.normalize(); err != nil {
+		return err
+	}
+	ids := in.imageIDs()
+	if len(ids) == 0 {
+		return nil
+	}
+	var missing bool
+	if err := s.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM unnest($1::uuid[]) AS want(id)
+		WHERE NOT EXISTS (SELECT 1 FROM images i WHERE i.id = want.id AND i.owner_sub = $2))`, ids, owner).Scan(&missing); err != nil {
+		return err
+	}
+	if missing {
+		return InvalidError("unknown image")
+	}
+	return nil
+}
+
+func (s *Store) touch(ctx context.Context, timelineID string) error {
+	_, err := s.DB.Exec(ctx, `UPDATE timelines SET updated_at = now() WHERE id = $1`, timelineID)
+	return err
+}
+
+func (s *Store) CreateEvent(ctx context.Context, owner, timelineID string, in EventInput) (Event, error) {
+	if !ValidID(timelineID) {
+		return Event{}, ErrNotFound
+	}
+	if err := s.checkEvent(ctx, owner, &in); err != nil {
+		return Event{}, err
+	}
+	e, err := scanEvent(s.DB.QueryRow(ctx, `INSERT INTO events AS e (timeline_id, title, event_date, date_precision, body, image_id, story)
+		SELECT t.id, $3, $4, $5, $6, $7, $8 FROM timelines t WHERE t.id = $1 AND t.owner_sub = $2
+		RETURNING `+evCols, timelineID, owner, in.Title, in.EventDate, in.DatePrecision, in.Body, in.ImageID, in.Story))
+	if err != nil {
+		return Event{}, err
+	}
+	return e, s.touch(ctx, e.TimelineID)
+}
+
+func (s *Store) UpdateEvent(ctx context.Context, owner, id string, in EventInput) (Event, error) {
+	if !ValidID(id) {
+		return Event{}, ErrNotFound
+	}
+	if err := s.checkEvent(ctx, owner, &in); err != nil {
+		return Event{}, err
+	}
+	e, err := scanEvent(s.DB.QueryRow(ctx, `UPDATE events e SET title = $3, event_date = $4, date_precision = $5, body = $6, image_id = $7, story = $8, updated_at = now()
+		FROM timelines t WHERE e.id = $1 AND e.timeline_id = t.id AND t.owner_sub = $2
+		RETURNING `+evCols, id, owner, in.Title, in.EventDate, in.DatePrecision, in.Body, in.ImageID, in.Story))
+	if err != nil {
+		return Event{}, err
+	}
+	return e, s.touch(ctx, e.TimelineID)
+}
+
+func (s *Store) DeleteEvent(ctx context.Context, owner, id string) error {
+	if !ValidID(id) {
+		return ErrNotFound
+	}
+	var timelineID string
+	err := s.DB.QueryRow(ctx, `DELETE FROM events e USING timelines t WHERE e.id = $1 AND e.timeline_id = t.id AND t.owner_sub = $2
+		RETURNING e.timeline_id::text`, id, owner).Scan(&timelineID)
+	if err != nil {
+		return notFound(err)
+	}
+	return s.touch(ctx, timelineID)
+}
+
+func (s *Store) SaveImage(ctx context.Context, owner, contentType string, data []byte) (string, error) {
+	var id string
+	err := s.DB.QueryRow(ctx, `INSERT INTO images (owner_sub, content_type, data) VALUES ($1, $2, $3) RETURNING id::text`,
+		owner, contentType, data).Scan(&id)
+	return id, err
+}
+
+func (s *Store) Image(ctx context.Context, id string) (contentType string, data []byte, err error) {
+	if !ValidID(id) {
+		return "", nil, ErrNotFound
+	}
+	err = s.DB.QueryRow(ctx, `SELECT content_type, data FROM images WHERE id = $1`, id).Scan(&contentType, &data)
+	return contentType, data, notFound(err)
+}
