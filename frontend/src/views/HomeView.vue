@@ -21,8 +21,8 @@ const shown = computed(() => {
   return list.sort((a, b) => b[key].localeCompare(a[key]))
 })
 
-// a new timeline gets the same created and updated time; ignore sub-minute gaps
-const wasUpdated = (t: Timeline) => new Date(t.updatedAt).getTime() - new Date(t.createdAt).getTime() > 60_000
+// an update on the creation day is not worth a second line
+const wasUpdated = (t: Timeline) => formatDay(t.updatedAt) !== formatDay(t.createdAt)
 
 onMounted(async () => {
   try {
