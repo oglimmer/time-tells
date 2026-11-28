@@ -141,6 +141,11 @@ func (a *App) callback(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnauthorized, "login failed")
 		return
 	}
+	if !a.Cfg.LoginAllowed(u.Email, u.EmailVerified) {
+		log.Printf("WARN login refused for %q (email_verified=%v)", u.Email, u.EmailVerified)
+		http.Error(w, "This account may not use the admin area.", http.StatusForbidden)
+		return
+	}
 	tok, err := a.Sessions.Sign(u)
 	if err != nil {
 		serverErr(w, r, err, "login failed")

@@ -16,6 +16,8 @@ type User struct {
 	Sub   string `json:"sub"`
 	Name  string `json:"name"`
 	Email string `json:"email"`
+	// EmailVerified is only set right after the OIDC exchange, not stored in the session.
+	EmailVerified bool `json:"-"`
 }
 
 const SessionTTL = 7 * 24 * time.Hour
@@ -108,9 +110,13 @@ func (o *OIDC) Exchange(ctx context.Context, code, nonce string) (User, error) {
 	if idt.Nonce != nonce {
 		return User{}, errors.New("nonce mismatch")
 	}
-	var c struct{ Name, Email string }
+	var c struct {
+		Name          string `json:"name"`
+		Email         string `json:"email"`
+		EmailVerified bool   `json:"email_verified"`
+	}
 	if err := idt.Claims(&c); err != nil {
 		return User{}, err
 	}
-	return User{Sub: idt.Subject, Name: c.Name, Email: c.Email}, nil
+	return User{Sub: idt.Subject, Name: c.Name, Email: c.Email, EmailVerified: c.EmailVerified}, nil
 }

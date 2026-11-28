@@ -1,0 +1,106 @@
+---
+# Default values for time-tells
+# This is a YAML-formatted file.
+
+global:
+  imageRegistry: ghcr.io/oglimmer
+
+# The ghcr.io/oglimmer images are public, so no pull secret is needed.
+# Add one here only for a private registry.
+imagePullSecrets: []
+
+image:
+  repository: time-tells
+  tag: latest
+  pullPolicy: Always
+
+# Sessions are stateless cookies, so more replicas would work too.
+replicaCount: 1
+
+service:
+  type: ClusterIP
+  port: 8080
+  targetPort: 8080
+
+resources:
+  limits:
+    cpu: 500m
+    memory: 256Mi
+  requests:
+    cpu: 50m
+    memory: 64Mi
+
+# Public base URL. Empty: https://<first ingress host>
+appUrl: ""
+
+oidc:
+  issuer: "https://id.oglimmer.de/realms/status-tacos"
+  clientId: "time-tells"
+
+# Emails that may log in (case-insensitive, ID token needs email_verified).
+# Empty: every account of the OIDC realm can log in.
+allowedEmails: []
+
+# DATABASE_URL, OIDC_CLIENT_SECRET and SESSION_SECRET are read from the Secret
+# <release-name>-secret (keys database-url, oidc-client-secret, session-secret).
+# The chart does not create it; apply it as a SealedSecret (see README).
+
+livenessProbe:
+  httpGet:
+    path: /healthz
+    port: http
+  initialDelaySeconds: 10
+  periodSeconds: 30
+  timeoutSeconds: 5
+  failureThreshold: 3
+
+readinessProbe:
+  httpGet:
+    path: /healthz
+    port: http
+  initialDelaySeconds: 5
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 3
+
+# Ingress configuration
+ingress:
+  enabled: true
+  className: ""
+  annotations: {}
+  certManager:
+    enabled: true
+    clusterIssuer: "oglimmer-com-dns"
+  hosts:
+    - host: history.oglimmer.com
+  tls:
+    enabled: true
+    secretName: "tls-time-tells-ingress-dns"
+    hosts:
+      - "history.oglimmer.com"
+
+# Container security context (image runs as distroless nonroot, uid 65532)
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+
+# Pod security context
+podSecurityContext:
+  fsGroup: 65532
+
+# Service account
+serviceAccount:
+  create: true
+  annotations: {}
+  name: ""
+
+nodeSelector: {}
+
+tolerations: []
+
+affinity: {}

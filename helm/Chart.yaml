@@ -1,0 +1,6 @@
+apiVersion: v2
+name: time-tells
+description: A Helm chart for Time Tells (Go backend serving the Vue SPA)
+type: application
+version: 1.0.0
+appVersion: "1.0.0"

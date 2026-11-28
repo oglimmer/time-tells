@@ -6,3 +6,7 @@ dist/
 backend/server
 /server
 *.exe
+
+# Unsealed Secret manifests (only sealed-*.yaml may be committed)
+*-secret.yaml
+!sealed-*.yaml

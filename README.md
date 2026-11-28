@@ -68,6 +68,7 @@ All have dev defaults that match `compose.yml`; see `.env.example`.
 | `OIDC_CLIENT_ID` | `time-tells` | OIDC client id |
 | `OIDC_CLIENT_SECRET` | `dev-secret` | OIDC client secret |
 | `SESSION_SECRET` | dev placeholder | Signs session cookies, at least 32 characters (`openssl rand -hex 32`) |
+| `ALLOWED_EMAILS` | empty | Comma-separated emails that may log in (case-insensitive; the ID token must have `email_verified: true`). Empty: every account of the provider (WARN at startup with `https://`) |
 | `STATIC_DIR` | empty | Directory of the built SPA; when set, it is served with `index.html` fallback |
 
 `POSTGRES_PORT` (default `5432`) is only read by `compose.yml`: the host port for Postgres.
@@ -78,7 +79,9 @@ All have dev defaults that match `compose.yml`; see `.env.example`.
   (e.g. `https://timeline.example.com/auth/callback`) and set `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`.
 - Set `SESSION_SECRET` to a random value of 32+ characters. Changing it logs everyone out.
 - Serve over HTTPS and set `APP_URL` to the `https://` address.
-- Any user who can log in at the provider can create timelines; each user sees and edits only their own.
+- Set `ALLOWED_EMAILS` when the provider has accounts that should not use the app; otherwise any user who can log in
+  at the provider can create timelines. Each user sees and edits only their own.
+- Kubernetes: see `helm/README.md`.
 - Images are stored in Postgres (`images` table), so the database backup covers them.
   Images are not deleted when an event or timeline is deleted.
 - Event images come from a file upload, a pasted image (Ctrl/Cmd+V in the event form), or a URL

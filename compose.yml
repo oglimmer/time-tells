@@ -33,5 +33,6 @@ services:
       DATABASE_URL: postgres://timetells:timetells@postgres:5432/timetells?sslmode=disable
       LISTEN_ADDR: :8081
       APP_URL: http://localhost:8081
+      ALLOWED_EMAILS: ""
 volumes:
   pgdata:
