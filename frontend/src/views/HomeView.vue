@@ -38,6 +38,10 @@ onMounted(async () => {
     <header class="masthead">
       <h1 class="wordmark">Time Tells</h1>
       <p class="tagline">Stories told in the order they happened.</p>
+      <p class="invite">
+        Anyone can tell a story here.
+        <RouterLink to="/create" class="btn btn-primary">Start your own timeline</RouterLink>
+      </p>
     </header>
 
     <main>
@@ -96,6 +100,14 @@ onMounted(async () => {
   font-family: var(--serif);
   font-style: italic;
   font-size: 1.25rem;
+  color: var(--muted);
+}
+.invite {
+  margin-top: 1.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
   color: var(--muted);
 }
 .muted,

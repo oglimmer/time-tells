@@ -38,7 +38,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173/admin and log in with the dev user **admin@example.com** / **password**.
+Open http://localhost:5173/create and log in with the dev user **admin@example.com** / **password**.
 
 Without the Vite dev server: build the SPA and let the backend serve it on :8080.
 
@@ -63,7 +63,7 @@ All have dev defaults that match `compose.yml`; see `.env.example`.
 |---|---|---|
 | `DATABASE_URL` | `postgres://timetells:timetells@localhost:5432/timetells?sslmode=disable` | Postgres connection string |
 | `LISTEN_ADDR` | `:8080` | HTTP listen address |
-| `APP_URL` | `http://localhost:8080` | Public base URL. OIDC redirect is `APP_URL/auth/callback`; after login the user lands on `APP_URL/admin`. Use `http://localhost:5173` with the Vite dev server. `https://` turns on secure cookies. |
+| `APP_URL` | `http://localhost:8080` | Public base URL. OIDC redirect is `APP_URL/auth/callback`; after login the user lands on `APP_URL/create`. Use `http://localhost:5173` with the Vite dev server. `https://` turns on secure cookies. |
 | `OIDC_ISSUER` | `http://localhost:5556/dex` | OIDC issuer URL |
 | `OIDC_CLIENT_ID` | `time-tells` | OIDC client id |
 | `OIDC_CLIENT_SECRET` | `dev-secret` | OIDC client secret |
@@ -131,7 +131,7 @@ To try the image locally against the compose Postgres and Dex, use the `app` pro
 
 ```sh
 docker compose --profile app up -d --build   # add POSTGRES_PORT=5433 in front if you use it
-# open http://localhost:8081/admin, log in as admin@example.com / password
+# open http://localhost:8081/create, log in as admin@example.com / password
 docker compose --profile app rm -sf app      # stop only the app
 ```
 

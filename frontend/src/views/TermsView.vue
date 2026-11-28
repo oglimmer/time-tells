@@ -75,7 +75,7 @@ import LegalPage from '../components/LegalPage.vue'
     <p>
       6.1. If you connect an AI assistant through the MCP server, the assistant can read, create,
       change and delete your timelines on your behalf. You are responsible for what it does. You
-      can remove the connection at any time in the admin area.
+      can remove the connection at any time on the Create page.
     </p>
     <p>
       6.2. The provider of the AI assistant is a third party. Its own terms apply to your use of

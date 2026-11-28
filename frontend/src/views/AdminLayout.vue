@@ -18,7 +18,7 @@ async function onLogout() {
 <template>
   <div class="admin">
     <header class="bar">
-      <RouterLink to="/admin" class="brand">Time Tells <span>admin</span></RouterLink>
+      <RouterLink to="/create" class="brand">Time Tells <span>create</span></RouterLink>
       <div class="who">
         <span v-if="user" class="user" :title="user.email">{{ user.name || user.email }}</span>
         <button type="button" class="btn" @click="onLogout">Log out</button>

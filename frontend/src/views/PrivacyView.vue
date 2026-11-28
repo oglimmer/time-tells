@@ -81,7 +81,7 @@ import LegalPage from '../components/LegalPage.vue'
         The login service at <code>id.oglimmer.de</code> sets its own session cookies.
       </li>
       <li>
-        Local storage (essential): the admin area remembers which setup tab you selected last. It
+        Local storage (essential): the Create page remembers which setup tab you selected last. It
         contains no personal data.
       </li>
     </ul>
@@ -107,7 +107,7 @@ import LegalPage from '../components/LegalPage.vue'
       <li>
         <strong>AI assistants.</strong> If you connect an AI assistant, the assistant and its
         provider (for example Anthropic for Claude) receive the timeline data the assistant reads or
-        writes, under their own terms. You can remove a connection at any time in the admin area.
+        writes, under their own terms. You can remove a connection at any time on the Create page.
       </li>
     </ul>
 
@@ -146,9 +146,9 @@ import LegalPage from '../components/LegalPage.vue'
 
     <h2>12. Deleting Your Data</h2>
     <p>
-      You can delete your timelines, events and AI assistant connections at any time in the admin
-      area. To delete your account and all its data, use "Delete account" at the bottom of the
-      admin area. This deletes everything at once and cannot be undone. If you cannot log in, send
+      You can delete your timelines, events and AI assistant connections at any time on the Create
+      page. To delete your account and all its data, use "Delete account" at the bottom of the
+      Create page. This deletes everything at once and cannot be undone. If you cannot log in, send
       an email to <a href="mailto:oglimmer@gmail.com">oglimmer@gmail.com</a> from the email address
       of your account.
     </p>

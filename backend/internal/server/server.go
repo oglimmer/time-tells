@@ -136,11 +136,11 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, u, http.StatusFound)
 }
 
-// safeNext only allows a same-origin relative path (open-redirect guard), default /admin.
+// safeNext only allows a same-origin relative path (open-redirect guard), default /create.
 func safeNext(next string) string {
 	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, "/\\") ||
 		strings.ContainsAny(next, "\\\r\n\t") || len(next) > 4000 {
-		return "/admin"
+		return "/create"
 	}
 	return next
 }
@@ -167,7 +167,7 @@ func (a *App) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	if !a.Cfg.LoginAllowed(u.Email, u.EmailVerified) {
 		log.Printf("WARN login refused for %q (email_verified=%v)", u.Email, u.EmailVerified)
-		http.Error(w, "This account may not use the admin area.", http.StatusForbidden)
+		http.Error(w, "This account may not create timelines here.", http.StatusForbidden)
 		return
 	}
 	tok, err := a.Sessions.Sign(u)

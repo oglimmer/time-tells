@@ -70,7 +70,7 @@ async function saveTimeline() {
       saved.value = true
     } else {
       const t = await api.createTimeline({ ...body, slug: body.slug || undefined })
-      await router.replace(`/admin/timelines/${t.id}`)
+      await router.replace(`/create/timelines/${t.id}`)
     }
   } catch (e) {
     saveError.value =
@@ -102,7 +102,7 @@ async function removeEvent(ev: TimelineEvent) {
 </script>
 
 <template>
-  <RouterLink to="/admin" class="back">All timelines</RouterLink>
+  <RouterLink to="/create" class="back">All timelines</RouterLink>
 
   <div v-if="notFound" class="state">
     <h1>Timeline not found</h1>

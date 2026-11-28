@@ -14,7 +14,7 @@ const router = createRouter({
     { path: '/t/:slug', component: () => import('./views/TimelineView.vue'), props: true },
     { path: '/t/:slug/e/:eventId', component: () => import('./views/StoryView.vue'), props: true },
     {
-      path: '/admin',
+      path: '/create',
       component: () => import('./views/AdminLayout.vue'),
       meta: { admin: true },
       children: [
@@ -23,6 +23,8 @@ const router = createRouter({
         { path: 'timelines/:id', component: () => import('./views/AdminEditorView.vue'), props: true },
       ],
     },
+    // old links and bookmarks
+    { path: '/admin/:rest(.*)*', redirect: (to) => to.fullPath.replace(/^\/admin/, '/create') },
     { path: '/privacy', component: () => import('./views/PrivacyView.vue') },
     { path: '/terms', component: () => import('./views/TermsView.vue') },
     { path: '/imprint', component: () => import('./views/ImprintView.vue') },

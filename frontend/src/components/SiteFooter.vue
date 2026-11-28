@@ -6,7 +6,7 @@ const links = [
   { to: '/privacy', label: 'Privacy' },
   { to: '/terms', label: 'Terms' },
   { to: '/imprint', label: 'Imprint' },
-  { to: '/admin', label: 'Admin' },
+  { to: '/create', label: 'Create' },
 ]
 
 // The corner menu shows only while the footer is out of view.

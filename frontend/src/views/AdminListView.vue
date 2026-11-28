@@ -127,7 +127,7 @@ async function remove(t: Timeline) {
 <template>
   <div class="head">
     <h1>Your timelines</h1>
-    <RouterLink to="/admin/timelines/new" class="btn btn-primary">New timeline</RouterLink>
+    <RouterLink to="/create/timelines/new" class="btn btn-primary">New timeline</RouterLink>
   </div>
 
   <section class="claude" aria-labelledby="claude-h">
@@ -228,13 +228,13 @@ async function remove(t: Timeline) {
   <div v-else-if="timelines && !timelines.length" class="empty">
     <h2>Start your first timeline</h2>
     <p>A timeline is a page of events in date order. Give it a title, then add events with text and pictures.</p>
-    <RouterLink to="/admin/timelines/new" class="btn btn-primary">Create a timeline</RouterLink>
+    <RouterLink to="/create/timelines/new" class="btn btn-primary">Create a timeline</RouterLink>
   </div>
 
   <ul v-else-if="timelines" class="rows">
     <li v-for="t in timelines" :key="t.id" class="row">
       <div class="info">
-        <RouterLink :to="`/admin/timelines/${t.id}`" class="title">{{ t.title }}</RouterLink>
+        <RouterLink :to="`/create/timelines/${t.id}`" class="title">{{ t.title }}</RouterLink>
         <span class="meta">/t/{{ t.slug }}, {{ t.eventCount ?? 0 }} {{ t.eventCount === 1 ? 'event' : 'events' }}{{ t.public ? '' : ', hidden from home page' }}</span>
       </div>
       <div v-if="confirmId === t.id" class="actions confirm" role="group" :aria-label="`Confirm deleting ${t.title}`">
@@ -243,7 +243,7 @@ async function remove(t: Timeline) {
         <button type="button" class="btn" :disabled="busy" @click="confirmId = null">Cancel</button>
       </div>
       <div v-else class="actions">
-        <RouterLink :to="`/admin/timelines/${t.id}`" class="btn">Edit</RouterLink>
+        <RouterLink :to="`/create/timelines/${t.id}`" class="btn">Edit</RouterLink>
         <RouterLink :to="`/t/${t.slug}`" class="btn">View page</RouterLink>
         <button type="button" class="btn btn-danger" @click="confirmId = t.id">Delete</button>
       </div>
