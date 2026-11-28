@@ -5,6 +5,8 @@ export interface Timeline {
   slug: string
   title: string
   description: string
+  public: boolean
+  ownerName: string
   createdAt: string
   updatedAt: string
   eventCount?: number
@@ -35,7 +37,7 @@ export interface User {
   email: string
 }
 
-export type TimelineInput = Pick<Timeline, 'title' | 'description'> & { slug?: string }
+export type TimelineInput = Pick<Timeline, 'title' | 'description' | 'public'> & { slug?: string }
 export type EventInput = Omit<TimelineEvent, 'id' | 'timelineId'>
 
 export interface Connection {

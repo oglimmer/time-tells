@@ -31,6 +31,11 @@ CREATE TABLE IF NOT EXISTS events (
 
 ALTER TABLE events ADD COLUMN IF NOT EXISTS story jsonb NOT NULL DEFAULT '[]';
 
+-- public = listed on the home page; a hidden timeline is still reachable by its slug
+ALTER TABLE timelines ADD COLUMN IF NOT EXISTS public boolean NOT NULL DEFAULT true;
+-- owner's display name at creation, shown as the author
+ALTER TABLE timelines ADD COLUMN IF NOT EXISTS owner_name text NOT NULL DEFAULT '';
+
 CREATE INDEX IF NOT EXISTS events_timeline_idx ON events (timeline_id, event_date, created_at);
 CREATE INDEX IF NOT EXISTS timelines_owner_idx ON timelines (owner_sub);
 

@@ -33,6 +33,7 @@ type TimelineInput struct {
 	Title       string `json:"title"`
 	Description string `json:"description"`
 	Slug        string `json:"slug"`
+	Public      *bool  `json:"public"` // nil: true on create, unchanged on update
 }
 
 func (in *TimelineInput) normalize() error {

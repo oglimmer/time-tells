@@ -16,6 +16,8 @@ type Timeline struct {
 	Slug        string    `json:"slug"`
 	Title       string    `json:"title"`
 	Description string    `json:"description"`
+	Public      bool      `json:"public"`
+	OwnerName   string    `json:"ownerName"`
 	CreatedAt   time.Time `json:"createdAt"`
 	UpdatedAt   time.Time `json:"updatedAt"`
 }
@@ -43,12 +45,12 @@ type Detail struct {
 
 type Store struct{ DB *pgxpool.Pool }
 
-const tlCols = `t.id::text, t.slug, t.title, t.description, t.created_at, t.updated_at`
+const tlCols = `t.id::text, t.slug, t.title, t.description, t.public, t.owner_name, t.created_at, t.updated_at`
 const evCols = `e.id::text, e.timeline_id::text, e.title, to_char(e.event_date, 'YYYY-MM-DD'), e.date_precision, e.body, e.image_id::text, e.story`
 
 func scanTimeline(row pgx.Row) (Timeline, error) {
 	var t Timeline
-	err := row.Scan(&t.ID, &t.Slug, &t.Title, &t.Description, &t.CreatedAt, &t.UpdatedAt)
+	err := row.Scan(&t.ID, &t.Slug, &t.Title, &t.Description, &t.Public, &t.OwnerName, &t.CreatedAt, &t.UpdatedAt)
 	return t, notFound(err)
 }
 
@@ -73,17 +75,17 @@ func slugErr(err error) error {
 	return err
 }
 
-// List returns timelines newest-updated first; owner "" means all (public).
+// List returns timelines newest-updated first; owner "" means all public ones.
 func (s *Store) List(ctx context.Context, owner string) ([]Summary, error) {
 	rows, err := s.DB.Query(ctx, `SELECT `+tlCols+`, (SELECT count(*) FROM events e WHERE e.timeline_id = t.id)
-		FROM timelines t WHERE $1 = '' OR t.owner_sub = $1 ORDER BY t.updated_at DESC`, owner)
+		FROM timelines t WHERE ($1 = '' AND t.public) OR t.owner_sub = $1 ORDER BY t.updated_at DESC`, owner)
 	if err != nil {
 		return nil, err
 	}
 	out := []Summary{}
 	for rows.Next() {
 		var x Summary
-		if err := rows.Scan(&x.ID, &x.Slug, &x.Title, &x.Description, &x.CreatedAt, &x.UpdatedAt, &x.EventCount); err != nil {
+		if err := rows.Scan(&x.ID, &x.Slug, &x.Title, &x.Description, &x.Public, &x.OwnerName, &x.CreatedAt, &x.UpdatedAt, &x.EventCount); err != nil {
 			return nil, err
 		}
 		out = append(out, x)
@@ -126,24 +128,25 @@ func (s *Store) withEvents(ctx context.Context, t Timeline) (Detail, error) {
 	return d, rows.Err()
 }
 
-func (s *Store) Create(ctx context.Context, owner string, in TimelineInput) (Timeline, error) {
+func (s *Store) Create(ctx context.Context, owner, ownerName string, in TimelineInput) (Timeline, error) {
 	if err := in.normalize(); err != nil {
 		return Timeline{}, err
 	}
-	t, err := scanTimeline(s.DB.QueryRow(ctx, `INSERT INTO timelines AS t (slug, title, description, owner_sub)
-		VALUES ($1, $2, $3, $4) RETURNING `+tlCols, in.Slug, in.Title, in.Description, owner))
+	t, err := scanTimeline(s.DB.QueryRow(ctx, `INSERT INTO timelines AS t (slug, title, description, owner_sub, owner_name, public)
+		VALUES ($1, $2, $3, $4, $5, COALESCE($6, true)) RETURNING `+tlCols, in.Slug, in.Title, in.Description, owner, ownerName, in.Public))
 	return t, slugErr(err)
 }
 
-func (s *Store) Update(ctx context.Context, owner, id string, in TimelineInput) (Timeline, error) {
+// Update also refreshes the author name, so rows made before it was stored fill in.
+func (s *Store) Update(ctx context.Context, owner, ownerName, id string, in TimelineInput) (Timeline, error) {
 	if !ValidID(id) {
 		return Timeline{}, ErrNotFound
 	}
 	if err := in.normalize(); err != nil {
 		return Timeline{}, err
 	}
-	t, err := scanTimeline(s.DB.QueryRow(ctx, `UPDATE timelines t SET slug = $3, title = $4, description = $5, updated_at = now()
-		WHERE t.id = $1 AND t.owner_sub = $2 RETURNING `+tlCols, id, owner, in.Slug, in.Title, in.Description))
+	t, err := scanTimeline(s.DB.QueryRow(ctx, `UPDATE timelines t SET slug = $3, title = $4, description = $5, public = COALESCE($6, t.public), owner_name = COALESCE(NULLIF($7, ''), t.owner_name), updated_at = now()
+		WHERE t.id = $1 AND t.owner_sub = $2 RETURNING `+tlCols, id, owner, in.Slug, in.Title, in.Description, in.Public, ownerName))
 	return t, slugErr(err)
 }
 

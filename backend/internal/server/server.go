@@ -276,7 +276,7 @@ func (a *App) adminList(w http.ResponseWriter, r *http.Request) {
 func (a *App) createTimeline(w http.ResponseWriter, r *http.Request) {
 	var in timeline.TimelineInput
 	if decodeJSON(w, r, &in) {
-		t, err := a.Store.Create(r.Context(), user(r).Sub, in)
+		t, err := a.Store.Create(r.Context(), user(r).Sub, user(r).Name, in)
 		respond(w, r, http.StatusCreated, t, err)
 	}
 }
@@ -289,7 +289,7 @@ func (a *App) getTimeline(w http.ResponseWriter, r *http.Request) {
 func (a *App) updateTimeline(w http.ResponseWriter, r *http.Request) {
 	var in timeline.TimelineInput
 	if decodeJSON(w, r, &in) {
-		t, err := a.Store.Update(r.Context(), user(r).Sub, chi.URLParam(r, "id"), in)
+		t, err := a.Store.Update(r.Context(), user(r).Sub, user(r).Name, chi.URLParam(r, "id"), in)
 		respond(w, r, http.StatusOK, t, err)
 	}
 }

@@ -24,7 +24,7 @@ func TestDeleteOwnerDB(t *testing.T) {
 	defer s.DeleteOwner(ctx, "del-test-keep")
 
 	for _, owner := range []string{"del-test-gone", "del-test-keep"} {
-		tl, err := s.Create(ctx, owner, TimelineInput{Title: "t", Slug: owner})
+		tl, err := s.Create(ctx, owner, "", TimelineInput{Title: "t", Slug: owner})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -57,5 +57,53 @@ func TestDeleteOwnerDB(t *testing.T) {
 	_ = pool.QueryRow(ctx, `SELECT count(*) FROM events e WHERE NOT EXISTS (SELECT 1 FROM timelines t WHERE t.id = e.timeline_id)`).Scan(&orphans)
 	if orphans != 0 {
 		t.Errorf("%d orphan events", orphans)
+	}
+}
+
+// TestHiddenDB checks a hidden timeline leaves the public list but stays reachable by slug and owner list.
+func TestHiddenDB(t *testing.T) {
+	dsn := os.Getenv("TT_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TT_TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	pool, err := db.Open(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	s := &Store{DB: pool}
+	const owner = "hidden-test"
+	defer s.DeleteOwner(ctx, owner)
+
+	tl, err := s.Create(ctx, owner, "Ada", TimelineInput{Title: "t", Slug: owner})
+	if err != nil || !tl.Public || tl.OwnerName != "Ada" {
+		t.Fatalf("create: %+v %v", tl, err)
+	}
+	listed := func(o string) bool {
+		list, err := s.List(ctx, o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range list {
+			if x.ID == tl.ID {
+				return true
+			}
+		}
+		return false
+	}
+	off := false
+	if tl, err = s.Update(ctx, owner, "", tl.ID, TimelineInput{Title: "t", Slug: owner, Public: &off}); err != nil || tl.Public || tl.OwnerName != "Ada" {
+		t.Fatalf("hide: %+v %v", tl, err)
+	}
+	if listed("") || !listed(owner) {
+		t.Error("hidden timeline: want absent from public list, present in owner list")
+	}
+	if _, err := s.GetBySlug(ctx, owner); err != nil {
+		t.Errorf("hidden timeline not reachable by slug: %v", err)
+	}
+	// nil Public keeps the current value
+	if tl, err = s.Update(ctx, owner, "Ada L", tl.ID, TimelineInput{Title: "t", Slug: owner}); err != nil || tl.Public || tl.OwnerName != "Ada L" {
+		t.Fatalf("update keeps hidden: %+v %v", tl, err)
 	}
 }

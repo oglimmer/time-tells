@@ -10,7 +10,7 @@ const props = defineProps<{ id?: string }>()
 const router = useRouter()
 
 const timeline = ref<TimelineDetail | null>(null)
-const form = reactive({ title: '', description: '', slug: '' })
+const form = reactive({ title: '', description: '', slug: '', public: true })
 const slugTouched = ref(false)
 const loadError = ref('')
 const notFound = ref(false)
@@ -33,7 +33,7 @@ watch(
     notFound.value = false
     editing.value = null
     if (!id) {
-      Object.assign(form, { title: '', description: '', slug: '' })
+      Object.assign(form, { title: '', description: '', slug: '', public: true })
       slugTouched.value = false
       return
     }
@@ -41,7 +41,7 @@ watch(
       const t = await api.timeline(id)
       timeline.value = t
       events.value = t.events
-      Object.assign(form, { title: t.title, description: t.description, slug: t.slug })
+      Object.assign(form, { title: t.title, description: t.description, slug: t.slug, public: t.public })
     } catch (e) {
       if (errStatus(e) === 404) notFound.value = true
       else loadError.value = errMsg(e, 'This timeline could not be loaded.')
@@ -61,12 +61,12 @@ async function saveTimeline() {
   saveError.value = ''
   saved.value = false
   saving.value = true
-  const body = { title: form.title.trim(), description: form.description.trim(), slug: form.slug.trim() }
+  const body = { title: form.title.trim(), description: form.description.trim(), slug: form.slug.trim(), public: form.public }
   try {
     if (props.id) {
       const t = await api.updateTimeline(props.id, body)
       timeline.value = { ...timeline.value!, ...t }
-      Object.assign(form, { title: t.title, description: t.description, slug: t.slug })
+      Object.assign(form, { title: t.title, description: t.description, slug: t.slug, public: t.public })
       saved.value = true
     } else {
       const t = await api.createTimeline({ ...body, slug: body.slug || undefined })
@@ -142,6 +142,13 @@ async function removeEvent(ev: TimelineEvent) {
           The public address: /t/{{ form.slug || 'your-slug' }}. Lowercase letters, digits and dashes.
         </span>
       </div>
+      <div class="field">
+        <label class="check">
+          <input v-model="form.public" type="checkbox" aria-describedby="tl-public-hint" />
+          Show on the home page
+        </label>
+        <span id="tl-public-hint" class="hint">When off, only people who know the address can open it.</span>
+      </div>
       <p v-if="saveError" class="error" role="alert">{{ saveError }}</p>
       <div class="buttons">
         <button type="submit" class="btn btn-primary" :disabled="saving">
@@ -199,6 +206,11 @@ async function removeEvent(ev: TimelineEvent) {
 </template>
 
 <style scoped>
+.field .check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
 .back {
   font-size: 0.875rem;
   color: var(--muted);

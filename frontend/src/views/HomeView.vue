@@ -1,11 +1,28 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { api, errMsg } from '../api'
 import type { Timeline } from '../types'
 import { renderMarkdown } from '../lib/markdown'
+import { formatDay } from '../lib/format'
 
 const timelines = ref<Timeline[] | null>(null)
 const error = ref('')
+const query = ref('')
+const sort = ref<'updated' | 'created' | 'title'>('updated')
+
+// shortcut: filters the full public list in the browser; move search/sort to the API when there are thousands of timelines.
+const shown = computed(() => {
+  const q = query.value.trim().toLowerCase()
+  const list = (timelines.value ?? []).filter(
+    (t) => !q || `${t.title} ${t.description} ${t.ownerName}`.toLowerCase().includes(q),
+  )
+  if (sort.value === 'title') return list.sort((a, b) => a.title.localeCompare(b.title))
+  const key = sort.value === 'created' ? 'createdAt' : 'updatedAt'
+  return list.sort((a, b) => b[key].localeCompare(a[key]))
+})
+
+// a new timeline gets the same created and updated time; ignore sub-minute gaps
+const wasUpdated = (t: Timeline) => new Date(t.updatedAt).getTime() - new Date(t.createdAt).getTime() > 60_000
 
 onMounted(async () => {
   try {
@@ -29,15 +46,30 @@ onMounted(async () => {
       <p v-else-if="!timelines.length" class="empty">
         Nothing to see yet. The first timeline will appear here as soon as it is created.
       </p>
+      <template v-else>
+      <div class="tools">
+        <input v-model="query" type="search" placeholder="Search timelines" aria-label="Search timelines" />
+        <select v-model="sort" aria-label="Sort by">
+          <option value="updated">Recently updated</option>
+          <option value="created">Newest</option>
+          <option value="title">Title A–Z</option>
+        </select>
+      </div>
+      <p v-if="!shown.length" class="empty" aria-live="polite">No timeline matches "{{ query }}".</p>
       <ul v-else class="cards">
-        <li v-for="t in timelines" :key="t.id">
+        <li v-for="t in shown" :key="t.id">
           <RouterLink :to="`/t/${t.slug}`" class="card">
             <h2>{{ t.title }}</h2>
             <div v-if="t.description" class="desc md" v-html="renderMarkdown(t.description, { links: false })"></div>
             <p class="count">{{ t.eventCount ?? 0 }} {{ t.eventCount === 1 ? 'event' : 'events' }}</p>
+            <p class="meta">
+              Created {{ formatDay(t.createdAt) }}<template v-if="t.ownerName"> by {{ t.ownerName }}</template
+              ><template v-if="wasUpdated(t)"><br />Updated {{ formatDay(t.updatedAt) }}</template>
+            </p>
           </RouterLink>
         </li>
       </ul>
+      </template>
     </main>
   </div>
 </template>
@@ -106,6 +138,22 @@ onMounted(async () => {
   line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+}
+.tools input {
+  flex: 1 1 14rem;
+}
+.tools select {
+  width: auto;
+}
+.meta {
+  font-size: 0.8125rem;
+  color: var(--muted);
 }
 .count {
   margin-top: auto;

@@ -48,7 +48,7 @@ func New(d Deps) http.Handler {
 	cache := sdk.NewSchemaCache()
 	mcpHandler := sdk.NewStreamableHTTPHandler(func(r *http.Request) *sdk.Server {
 		u, _ := r.Context().Value(ctxKey{}).(auth.User)
-		return d.server(u.Sub, cache)
+		return d.server(u.Sub, u.Name, cache)
 	}, &sdk.StreamableHTTPOptions{
 		Stateless:    true,
 		JSONResponse: true,
@@ -90,6 +90,7 @@ type TimelineOut struct {
 	Slug        string    `json:"slug"`
 	Title       string    `json:"title"`
 	Description string    `json:"description"`
+	Public      bool      `json:"public"`
 	UpdatedAt   time.Time `json:"updated_at"`
 	PublicURL   string    `json:"public_url"`
 }
@@ -145,12 +146,14 @@ type createTimelineIn struct {
 	Title       string `json:"title" jsonschema:"timeline title"`
 	Description string `json:"description,omitempty" jsonschema:"Markdown introduction shown above the events"`
 	Slug        string `json:"slug,omitempty" jsonschema:"URL slug (a-z, 0-9, single dashes); derived from the title when omitted"`
+	Public      *bool  `json:"public,omitempty" jsonschema:"list on the public home page (default true); false hides it but the URL still works"`
 }
 type updateTimelineIn struct {
 	TimelineID  string  `json:"timeline_id" jsonschema:"timeline id (UUID)"`
 	Title       *string `json:"title,omitempty" jsonschema:"new title; omit to keep"`
 	Description *string `json:"description,omitempty" jsonschema:"new Markdown description; omit to keep"`
 	Slug        *string `json:"slug,omitempty" jsonschema:"new slug; omit to keep (changing it changes the public URL)"`
+	Public      *bool   `json:"public,omitempty" jsonschema:"list on the public home page; omit to keep"`
 }
 type addEventIn struct {
 	TimelineID    string         `json:"timeline_id" jsonschema:"timeline id (UUID)"`
@@ -193,7 +196,7 @@ type deletedOut struct {
 
 func ptr[T any](v T) *T { return &v }
 
-func (d Deps) server(owner string, cache *sdk.SchemaCache) *sdk.Server {
+func (d Deps) server(owner, ownerName string, cache *sdk.SchemaCache) *sdk.Server {
 	s := sdk.NewServer(&sdk.Implementation{Name: "time-tells", Title: "time-tells", Version: version},
 		&sdk.ServerOptions{Instructions: instructions, SchemaCache: cache, Capabilities: &sdk.ServerCapabilities{}})
 	st := d.Store
@@ -229,9 +232,9 @@ func (d Deps) server(owner string, cache *sdk.SchemaCache) *sdk.Server {
 		})
 
 	sdk.AddTool(s, &sdk.Tool{Name: "create_timeline", Annotations: additive,
-		Description: "Create a new, immediately public timeline. Returns its id and public_url; then add events with add_event."},
+		Description: "Create a new timeline (listed on the home page unless public is false; always reachable by its URL). Returns its id and public_url; then add events with add_event."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in createTimelineIn) (*sdk.CallToolResult, TimelineOut, error) {
-			t, err := st.Create(ctx, owner, timeline.TimelineInput{Title: in.Title, Description: in.Description, Slug: in.Slug})
+			t, err := st.Create(ctx, owner, ownerName, timeline.TimelineInput{Title: in.Title, Description: in.Description, Slug: in.Slug, Public: in.Public})
 			if err != nil {
 				return nil, TimelineOut{}, toolErr("create_timeline", err, "timeline")
 			}
@@ -246,11 +249,11 @@ func (d Deps) server(owner string, cache *sdk.SchemaCache) *sdk.Server {
 			if err != nil {
 				return nil, TimelineOut{}, toolErr("update_timeline", err, "timeline")
 			}
-			ti := timeline.TimelineInput{Title: cur.Title, Description: cur.Description, Slug: cur.Slug}
+			ti := timeline.TimelineInput{Title: cur.Title, Description: cur.Description, Slug: cur.Slug, Public: in.Public}
 			set(&ti.Title, in.Title)
 			set(&ti.Description, in.Description)
 			set(&ti.Slug, in.Slug)
-			t, err := st.Update(ctx, owner, cur.ID, ti)
+			t, err := st.Update(ctx, owner, ownerName, cur.ID, ti)
 			if err != nil {
 				return nil, TimelineOut{}, toolErr("update_timeline", err, "timeline")
 			}
@@ -425,7 +428,7 @@ func (d Deps) saveImage(ctx context.Context, owner string, data []byte) (*sdk.Ca
 func (d Deps) imageURL(id string) string { return d.AppURL + "/api/images/" + id }
 
 func (d Deps) timeline(t timeline.Timeline) TimelineOut {
-	return TimelineOut{ID: t.ID, Slug: t.Slug, Title: t.Title, Description: t.Description, UpdatedAt: t.UpdatedAt,
+	return TimelineOut{ID: t.ID, Slug: t.Slug, Title: t.Title, Description: t.Description, Public: t.Public, UpdatedAt: t.UpdatedAt,
 		PublicURL: d.AppURL + "/t/" + t.Slug}
 }
 

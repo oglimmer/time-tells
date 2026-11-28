@@ -235,7 +235,7 @@ async function remove(t: Timeline) {
     <li v-for="t in timelines" :key="t.id" class="row">
       <div class="info">
         <RouterLink :to="`/admin/timelines/${t.id}`" class="title">{{ t.title }}</RouterLink>
-        <span class="meta">/t/{{ t.slug }}, {{ t.eventCount ?? 0 }} {{ t.eventCount === 1 ? 'event' : 'events' }}</span>
+        <span class="meta">/t/{{ t.slug }}, {{ t.eventCount ?? 0 }} {{ t.eventCount === 1 ? 'event' : 'events' }}{{ t.public ? '' : ', hidden from home page' }}</span>
       </div>
       <div v-if="confirmId === t.id" class="actions confirm" role="group" :aria-label="`Confirm deleting ${t.title}`">
         <span>Delete this timeline and all its events?</span>
