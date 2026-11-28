@@ -1,14 +1,55 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { api, errMsg } from '../api'
-import type { Timeline } from '../types'
+import { api, errMsg, errStatus } from '../api'
+import { formatAgo, formatDay } from '../lib/format'
+import type { Connection, Timeline } from '../types'
 
 const timelines = ref<Timeline[] | null>(null)
 const error = ref('')
 const confirmId = ref<string | null>(null)
 const busy = ref(false)
 
+const mcpUrl = `${window.location.origin}/mcp`
+const urlInput = ref<HTMLInputElement | null>(null)
+const copied = ref(false)
+const connections = ref<Connection[] | null>(null)
+const connHidden = ref(false)
+const connError = ref('')
+const confirmConn = ref<string | null>(null)
+
+async function copyUrl() {
+  try {
+    await navigator.clipboard.writeText(mcpUrl)
+    copied.value = true
+    setTimeout(() => (copied.value = false), 2000)
+  } catch {
+    urlInput.value?.select() // no clipboard access: let the user copy by hand
+  }
+}
+
+async function disconnect(c: Connection) {
+  busy.value = true
+  connError.value = ''
+  try {
+    await api.deleteConnection(c.id)
+    connections.value = connections.value!.filter((x) => x.id !== c.id)
+    confirmConn.value = null
+  } catch (e) {
+    connError.value = errMsg(e, `"${c.clientName}" could not be disconnected.`)
+  } finally {
+    busy.value = false
+  }
+}
+
 onMounted(async () => {
+  api.connections().then(
+    (c) => (connections.value = c),
+    (e) => {
+      // 404: backend without MCP support yet, so hide the list
+      if (errStatus(e) === 404) connHidden.value = true
+      else connError.value = errMsg(e, 'Connected apps could not be loaded.')
+    },
+  )
   try {
     timelines.value = await api.timelines()
   } catch (e) {
@@ -36,6 +77,57 @@ async function remove(t: Timeline) {
     <h1>Your timelines</h1>
     <RouterLink to="/admin/timelines/new" class="btn btn-primary">New timeline</RouterLink>
   </div>
+
+  <section class="claude" aria-labelledby="claude-h">
+    <h2 id="claude-h">Use with Claude</h2>
+    <p class="lead">
+      Create and edit timelines by chatting with Claude. Add Time Tells as a connector once, then ask Claude to build a
+      timeline.
+    </p>
+    <div class="url">
+      <label for="mcp-url" class="visually-hidden">Connector URL</label>
+      <input id="mcp-url" ref="urlInput" type="text" :value="mcpUrl" readonly @focus="urlInput?.select()" />
+      <button type="button" class="btn" @click="copyUrl">{{ copied ? 'Copied' : 'Copy' }}</button>
+      <span class="visually-hidden" aria-live="polite">{{ copied ? 'Copied' : '' }}</span>
+    </div>
+    <ol class="steps">
+      <li>In Claude, open <strong>Settings → Connectors → Add custom connector</strong>.</li>
+      <li>Paste the URL and add it.</li>
+      <li>Sign in and choose <strong>Allow</strong>.</li>
+    </ol>
+    <p class="example">Make a timeline of the Apollo program with 8 events and a full story for the Moon landing.</p>
+
+    <div v-if="!connHidden" class="conns">
+      <h3>Connected apps</h3>
+      <p v-if="connError" class="error" role="alert">{{ connError }}</p>
+      <p v-if="!connections && !connError" class="muted" aria-live="polite">Loading…</p>
+      <p v-else-if="connections && !connections.length" class="muted">No apps connected yet.</p>
+      <ul v-else-if="connections" class="rows">
+        <li v-for="c in connections" :key="c.id" class="row">
+          <div class="info">
+            <span class="name">{{ c.clientName }}</span>
+            <span class="meta">
+              Connected {{ formatDay(c.createdAt) }} ·
+              {{ c.lastUsedAt ? `Last used ${formatAgo(c.lastUsedAt)}` : 'Never used' }}
+            </span>
+          </div>
+          <div
+            v-if="confirmConn === c.id"
+            class="actions confirm"
+            role="group"
+            :aria-label="`Confirm disconnecting ${c.clientName}`"
+          >
+            <span>Disconnect this app? It can no longer change your timelines.</span>
+            <button type="button" class="btn btn-danger-solid" :disabled="busy" @click="disconnect(c)">Disconnect</button>
+            <button type="button" class="btn" :disabled="busy" @click="confirmConn = null">Cancel</button>
+          </div>
+          <div v-else class="actions">
+            <button type="button" class="btn btn-danger" @click="confirmConn = c.id">Disconnect</button>
+          </div>
+        </li>
+      </ul>
+    </div>
+  </section>
 
   <p v-if="error" class="error" role="alert">{{ error }}</p>
 
@@ -142,5 +234,55 @@ h1 {
 .confirm span {
   font-size: 0.875rem;
   color: var(--danger);
+}
+.claude {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1.25rem 1.5rem;
+  margin-bottom: 2.5rem;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.claude h2 {
+  font-size: 1.5rem;
+}
+.lead,
+.example {
+  max-width: var(--measure);
+}
+.url {
+  display: flex;
+  gap: 0.5rem;
+  max-width: 32rem;
+}
+.url input {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.875rem;
+}
+.steps {
+  margin: 0;
+  padding-left: 1.4rem;
+}
+.example {
+  color: var(--muted);
+  font-style: italic;
+}
+.conns {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.conns h3 {
+  font-size: 1.125rem;
+}
+.conns .error {
+  margin: 0;
+}
+.name {
+  font-weight: 500;
 }
 </style>

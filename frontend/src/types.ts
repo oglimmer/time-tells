@@ -37,3 +37,10 @@ export interface User {
 
 export type TimelineInput = Pick<Timeline, 'title' | 'description'> & { slug?: string }
 export type EventInput = Omit<TimelineEvent, 'id' | 'timelineId'>
+
+export interface Connection {
+  id: string
+  clientName: string
+  createdAt: string
+  lastUsedAt: string | null
+}

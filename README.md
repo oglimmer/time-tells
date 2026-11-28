@@ -88,6 +88,29 @@ All have dev defaults that match `compose.yml`; see `.env.example`.
   (`POST /api/admin/images/from-url`, `{"url": "https://..."}`): the server downloads and stores a copy,
   max 10 MB, at most 3 redirects, and refuses private, loopback and link-local addresses (checked at connect time).
 
+## MCP
+
+`APP_URL/mcp` is an MCP server (Streamable HTTP, stateless, so any number of replicas works). Add it in Claude as a
+custom connector; every request needs an OAuth bearer token, and each user works only on their own timelines.
+Tools: `list_timelines`, `get_timeline`, `create_timeline`, `update_timeline`, `delete_timeline`, `add_event`,
+`update_event`, `delete_event`, `upload_image_from_url`, `upload_image` (base64). Updates are partial: omitted fields
+keep their value.
+
+### OAuth
+
+The app is its own OAuth 2.1 authorization server for MCP clients (authorization code + PKCE S256 only).
+
+- Discovery: `/.well-known/oauth-authorization-server` (also at `/.well-known/openid-configuration`),
+  `/.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/mcp`.
+- `POST /oauth/register`: dynamic client registration (RFC 7591). **It is open**: anyone can register a client.
+  Redirect URIs must be `https://…` or `http://localhost|127.0.0.1|[::1]` (any port). A client is useless without a
+  user's consent, and users must log in (and pass `ALLOWED_EMAILS`) to give it.
+- `GET/POST /oauth/authorize`: login via OIDC if needed, then a consent page (Allow / Cancel).
+- `POST /oauth/token` (`authorization_code`, `refresh_token`), `POST /oauth/revoke` (RFC 7009).
+- Lifetimes: code 10 min (single use), access token 1 h, refresh token 30 days, rotated on every use. Reusing a code
+  or an old refresh token revokes the whole connection. Only SHA-256 hashes of codes, tokens and secrets are stored.
+- Users see and revoke their connections via `GET/DELETE /api/admin/connections[/{id}]`.
+
 ## Container image
 
 ```sh

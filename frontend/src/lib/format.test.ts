@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatEventDate, suggestSlug } from './format'
+import { formatAgo, formatDay, formatEventDate, suggestSlug } from './format'
 
 describe('formatEventDate', () => {
   it('formats by precision', () => {
@@ -21,5 +21,18 @@ describe('suggestSlug', () => {
     expect(suggestSlug('  The Moon Landing, 1969! ')).toBe('the-moon-landing-1969')
     expect(suggestSlug('Café Größe')).toBe('cafe-grosse')
     expect(suggestSlug('***')).toBe('')
+  })
+})
+
+describe('formatAgo', () => {
+  const now = Date.parse('2026-11-28T12:00:00Z')
+  it('is relative within a week', () => {
+    expect(formatAgo('2026-11-28T11:59:30Z', now)).toBe('just now')
+    expect(formatAgo('2026-11-28T11:55:00Z', now)).toBe('5 minutes ago')
+    expect(formatAgo('2026-11-28T09:00:00Z', now)).toBe('3 hours ago')
+    expect(formatAgo('2026-11-27T09:00:00Z', now)).toBe('yesterday')
+  })
+  it('falls back to the date', () => {
+    expect(formatAgo('2026-10-01T12:00:00Z', now)).toBe(formatDay('2026-10-01T12:00:00Z'))
   })
 })

@@ -33,3 +33,48 @@ ALTER TABLE events ADD COLUMN IF NOT EXISTS story jsonb NOT NULL DEFAULT '[]';
 
 CREATE INDEX IF NOT EXISTS events_timeline_idx ON events (timeline_id, event_date, created_at);
 CREATE INDEX IF NOT EXISTS timelines_owner_idx ON timelines (owner_sub);
+
+-- OAuth 2.1 authorization server for MCP clients. Only SHA-256 hashes of secrets, codes and tokens are stored.
+CREATE TABLE IF NOT EXISTS oauth_clients (
+    id            text PRIMARY KEY,
+    secret_hash   text NULL,
+    client_name   text NOT NULL DEFAULT '',
+    redirect_uris text[] NOT NULL,
+    grant_types   text[] NOT NULL,
+    auth_method   text NOT NULL CHECK (auth_method IN ('none', 'client_secret_post', 'client_secret_basic')),
+    created_at    timestamptz NOT NULL DEFAULT now()
+);
+
+-- one row per consent; revoking it kills every code and token issued from it
+CREATE TABLE IF NOT EXISTS oauth_grants (
+    id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    client_id    text NOT NULL REFERENCES oauth_clients ON DELETE CASCADE,
+    user_sub     text NOT NULL,
+    user_name    text NOT NULL DEFAULT '',
+    user_email   text NOT NULL DEFAULT '',
+    scope        text NOT NULL,
+    resource     text NOT NULL,
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    last_used_at timestamptz NULL,
+    revoked_at   timestamptz NULL
+);
+CREATE INDEX IF NOT EXISTS oauth_grants_user_idx ON oauth_grants (user_sub);
+
+CREATE TABLE IF NOT EXISTS oauth_codes (
+    hash           text PRIMARY KEY,
+    grant_id       uuid NOT NULL REFERENCES oauth_grants ON DELETE CASCADE,
+    redirect_uri   text NOT NULL,
+    code_challenge text NOT NULL,
+    expires_at     timestamptz NOT NULL,
+    used_at        timestamptz NULL
+);
+
+CREATE TABLE IF NOT EXISTS oauth_tokens (
+    hash       text PRIMARY KEY,
+    kind       text NOT NULL CHECK (kind IN ('access', 'refresh')),
+    grant_id   uuid NOT NULL REFERENCES oauth_grants ON DELETE CASCADE,
+    expires_at timestamptz NOT NULL,
+    used_at    timestamptz NULL, -- refresh token already rotated
+    revoked_at timestamptz NULL
+);
+CREATE INDEX IF NOT EXISTS oauth_tokens_grant_idx ON oauth_tokens (grant_id);

@@ -27,3 +27,18 @@ export function suggestSlug(title: string): string {
     .slice(0, 80)
     .replace(/-+$/, '')
 }
+
+/** ISO timestamp → "28 November 2026". */
+export const formatDay = (iso: string) =>
+  new Intl.DateTimeFormat('en-GB', { dateStyle: 'long' }).format(new Date(iso))
+
+/** "just now" / "5 minutes ago" / "yesterday" within a week, else the date. */
+export function formatAgo(iso: string, now = Date.now()): string {
+  const s = (now - new Date(iso).getTime()) / 1000
+  if (!(s < 7 * 86400)) return formatDay(iso) // also catches invalid dates
+  if (s < 60) return 'just now'
+  const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
+  if (s < 3600) return rtf.format(-Math.floor(s / 60), 'minute')
+  if (s < 86400) return rtf.format(-Math.floor(s / 3600), 'hour')
+  return rtf.format(-Math.floor(s / 86400), 'day')
+}

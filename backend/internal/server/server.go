@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -20,6 +21,7 @@ import (
 	"time-tells/backend/internal/auth"
 	"time-tells/backend/internal/config"
 	"time-tells/backend/internal/fetch"
+	"time-tells/backend/internal/oauth"
 	"time-tells/backend/internal/timeline"
 )
 
@@ -27,7 +29,7 @@ const (
 	sessionCookie = "tt_session"
 	oidcCookie    = "tt_oidc"
 	maxJSONBody   = 1 << 20
-	MaxImageBody  = 10 << 20
+	MaxImageBody  = timeline.MaxImageBytes
 )
 
 type App struct {
@@ -36,6 +38,8 @@ type App struct {
 	Sessions auth.Sessions
 	OIDC     *auth.OIDC
 	Fetch    *fetch.Fetcher
+	MCP      http.Handler // served at /mcp when set
+	OAuth    *oauth.Server
 }
 
 type ctxKey struct{}
@@ -49,6 +53,7 @@ func (a *App) Routes() http.Handler {
 	r.Get("/auth/login", a.login)
 	r.Get("/auth/callback", a.callback)
 	r.Post("/auth/logout", a.logout)
+	a.OAuth.Routes(r)
 
 	r.Route("/api", func(r chi.Router) {
 		r.Get("/public/timelines", a.publicList)
@@ -69,9 +74,15 @@ func (a *App) Routes() http.Handler {
 				r.Delete("/events/{id}", a.deleteEvent)
 				r.Post("/images", a.uploadImage)
 				r.Post("/images/from-url", a.imageFromURL)
+				r.Get("/connections", a.listConnections)
+				r.Delete("/connections/{id}", a.deleteConnection)
 			})
 		})
 	})
+
+	if a.MCP != nil {
+		r.Handle("/mcp", a.MCP)
+	}
 
 	r.NotFound(a.notFound())
 	return r
@@ -119,8 +130,18 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		serverErr(w, r, err, "login provider unavailable")
 		return
 	}
-	http.SetCookie(w, a.cookie(oidcCookie, state+"."+nonce, 600, "/auth"))
+	next := base64.RawURLEncoding.EncodeToString([]byte(safeNext(r.URL.Query().Get("next"))))
+	http.SetCookie(w, a.cookie(oidcCookie, state+"."+nonce+"."+next, 600, "/auth"))
 	http.Redirect(w, r, u, http.StatusFound)
+}
+
+// safeNext only allows a same-origin relative path (open-redirect guard), default /admin.
+func safeNext(next string) string {
+	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, "/\\") ||
+		strings.ContainsAny(next, "\\\r\n\t") || len(next) > 4000 {
+		return "/admin"
+	}
+	return next
 }
 
 func (a *App) callback(w http.ResponseWriter, r *http.Request) {
@@ -130,7 +151,9 @@ func (a *App) callback(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "login expired, please try again")
 		return
 	}
-	state, nonce, _ := strings.Cut(c.Value, ".")
+	parts := append(strings.SplitN(c.Value, ".", 3), "", "")
+	state, nonce := parts[0], parts[1]
+	nextRaw, _ := base64.RawURLEncoding.DecodeString(parts[2])
 	if state == "" || r.URL.Query().Get("state") != state {
 		writeErr(w, http.StatusBadRequest, "invalid login state")
 		return
@@ -152,7 +175,30 @@ func (a *App) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, a.cookie(sessionCookie, tok, int(auth.SessionTTL.Seconds()), "/"))
-	http.Redirect(w, r, a.Cfg.AppURL+"/admin", http.StatusFound)
+	http.Redirect(w, r, a.Cfg.AppURL+safeNext(string(nextRaw)), http.StatusFound)
+}
+
+// SessionUser returns the user of a valid session cookie.
+func (a *App) SessionUser(r *http.Request) (auth.User, bool) {
+	c, err := r.Cookie(sessionCookie)
+	if err != nil {
+		return auth.User{}, false
+	}
+	u, err := a.Sessions.Verify(c.Value)
+	return u, err == nil
+}
+
+func (a *App) listConnections(w http.ResponseWriter, r *http.Request) {
+	list, err := a.OAuth.Connections(r.Context(), user(r).Sub)
+	respond(w, r, http.StatusOK, list, err)
+}
+
+func (a *App) deleteConnection(w http.ResponseWriter, r *http.Request) {
+	err := a.OAuth.DeleteConnection(r.Context(), user(r).Sub, chi.URLParam(r, "id"))
+	if errors.Is(err, oauth.ErrNotFound) {
+		err = timeline.ErrNotFound
+	}
+	respond(w, r, http.StatusNoContent, nil, err)
 }
 
 func (a *App) logout(w http.ResponseWriter, _ *http.Request) {
@@ -256,8 +302,6 @@ func (a *App) deleteEvent(w http.ResponseWriter, r *http.Request) {
 	respond(w, r, http.StatusNoContent, nil, err)
 }
 
-var allowedImages = map[string]bool{"image/png": true, "image/jpeg": true, "image/webp": true, "image/gif": true}
-
 func (a *App) uploadImage(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, MaxImageBody)
 	f, _, err := r.FormFile("file")
@@ -304,14 +348,8 @@ func (a *App) imageFromURL(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// saveImage sniffs the bytes (never trusting the client or remote Content-Type) and stores allowed images.
 func (a *App) saveImage(w http.ResponseWriter, r *http.Request, data []byte) {
-	ct := http.DetectContentType(data)
-	if !allowedImages[ct] {
-		writeErr(w, http.StatusBadRequest, "only PNG, JPEG, WebP and GIF images are allowed")
-		return
-	}
-	id, err := a.Store.SaveImage(r.Context(), user(r).Sub, ct, data)
+	id, err := a.Store.SaveUpload(r.Context(), user(r).Sub, data)
 	respond(w, r, http.StatusCreated, map[string]string{"id": id}, err)
 }
 

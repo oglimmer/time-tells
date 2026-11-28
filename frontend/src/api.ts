@@ -1,4 +1,4 @@
-import type { EventInput, Timeline, TimelineDetail, TimelineEvent, TimelineInput, User } from './types'
+import type { Connection, EventInput, Timeline, TimelineDetail, TimelineEvent, TimelineInput, User } from './types'
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -46,6 +46,9 @@ export const api = {
   updateTimeline: (tid: string, b: Required<TimelineInput>) =>
     request<Timeline>(`/api/admin/timelines/${id(tid)}`, json('PUT', b)),
   deleteTimeline: (tid: string) => request<void>(`/api/admin/timelines/${id(tid)}`, { method: 'DELETE' }),
+
+  connections: () => request<Connection[]>('/api/admin/connections'),
+  deleteConnection: (cid: string) => request<void>(`/api/admin/connections/${id(cid)}`, { method: 'DELETE' }),
 
   createEvent: (tid: string, b: EventInput) =>
     request<TimelineEvent>(`/api/admin/timelines/${id(tid)}/events`, json('POST', b)),

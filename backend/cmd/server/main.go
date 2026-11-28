@@ -13,6 +13,8 @@ import (
 	"time-tells/backend/internal/config"
 	"time-tells/backend/internal/db"
 	"time-tells/backend/internal/fetch"
+	"time-tells/backend/internal/mcp"
+	"time-tells/backend/internal/oauth"
 	"time-tells/backend/internal/server"
 	"time-tells/backend/internal/timeline"
 )
@@ -39,6 +41,9 @@ func main() {
 			ClientSecret: cfg.OIDCClientSecret, RedirectURL: cfg.RedirectURL()},
 		Fetch: fetch.New(server.MaxImageBody),
 	}
+	app.OAuth = &oauth.Server{DB: pool, Issuer: cfg.AppURL, Secret: []byte(cfg.SessionSecret), CurrentUser: app.SessionUser}
+	go app.OAuth.RunCleanup(ctx)
+	app.MCP = mcp.New(mcp.Deps{Store: app.Store, Fetch: app.Fetch, Verifier: app.OAuth, AppURL: cfg.AppURL})
 	srv := app.NewHTTPServer()
 	go func() {
 		log.Printf("INFO listening on %s", cfg.ListenAddr)

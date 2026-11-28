@@ -3,6 +3,7 @@ package timeline
 import (
 	"context"
 	"errors"
+	"net/http"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -239,4 +240,29 @@ func (s *Store) Image(ctx context.Context, id string) (contentType string, data 
 	}
 	err = s.DB.QueryRow(ctx, `SELECT content_type, data FROM images WHERE id = $1`, id).Scan(&contentType, &data)
 	return contentType, data, notFound(err)
+}
+
+func (s *Store) GetEvent(ctx context.Context, owner, id string) (Event, error) {
+	if !ValidID(id) {
+		return Event{}, ErrNotFound
+	}
+	return scanEvent(s.DB.QueryRow(ctx, `SELECT `+evCols+` FROM events e JOIN timelines t ON t.id = e.timeline_id
+		WHERE e.id = $1 AND t.owner_sub = $2`, id, owner))
+}
+
+// MaxImageBytes caps every stored image, however it arrives.
+const MaxImageBytes = 10 << 20
+
+var allowedImages = map[string]bool{"image/png": true, "image/jpeg": true, "image/webp": true, "image/gif": true}
+
+// SaveUpload sniffs the bytes (never trusting a client or remote Content-Type) and stores allowed images.
+func (s *Store) SaveUpload(ctx context.Context, owner string, data []byte) (string, error) {
+	if len(data) > MaxImageBytes {
+		return "", InvalidError("image too large (max 10 MB)")
+	}
+	ct := http.DetectContentType(data)
+	if !allowedImages[ct] {
+		return "", InvalidError("only PNG, JPEG, WebP and GIF images are allowed")
+	}
+	return s.SaveImage(ctx, owner, ct, data)
 }
