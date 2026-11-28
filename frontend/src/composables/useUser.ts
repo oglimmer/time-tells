@@ -17,9 +17,9 @@ async function loadUser(): Promise<User | null> {
 }
 
 async function logout(deleteAccount = false) {
-  await (deleteAccount ? api.deleteAccount() : api.logout())
+  const { url } = await (deleteAccount ? api.deleteAccount() : api.logout())
   user.value = null
-  window.location.href = '/'
+  window.location.href = url || '/'
 }
 
 export const useUser = () => ({ user, loadUser, logout })

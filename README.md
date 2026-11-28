@@ -77,6 +77,8 @@ All have dev defaults that match `compose.yml`; see `.env.example`.
 
 - Use a real OIDC provider. Register a client with the redirect URI `APP_URL/auth/callback`
   (e.g. `https://timeline.example.com/auth/callback`) and set `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`.
+  Also allow the post-logout redirect URI `APP_URL/`: "Log out" ends the provider session too, when the provider
+  has an `end_session_endpoint`.
 - Set `SESSION_SECRET` to a random value of 32+ characters. Changing it logs everyone out.
 - Serve over HTTPS and set `APP_URL` to the `https://` address.
 - Set `ALLOWED_EMAILS` when the provider has accounts that should not use the app; otherwise any user who can log in

@@ -38,8 +38,8 @@ export const api = {
   publicTimeline: (slug: string) => request<TimelineDetail>(`/api/public/timelines/${id(slug)}`),
 
   me: () => request<User>('/api/me'),
-  deleteAccount: () => request<void>('/api/me', { method: 'DELETE' }),
-  logout: () => request<void>('/auth/logout', { method: 'POST' }),
+  deleteAccount: () => request<{ url: string }>('/api/me', { method: 'DELETE' }),
+  logout: () => request<{ url: string }>('/auth/logout', { method: 'POST' }), // url: provider logout, may be empty
 
   timelines: () => request<Timeline[]>('/api/admin/timelines'),
   timeline: (tid: string) => request<TimelineDetail>(`/api/admin/timelines/${id(tid)}`),

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"sync"
 	"time"
 
@@ -18,6 +19,8 @@ type User struct {
 	Email string `json:"email"`
 	// EmailVerified is only set right after the OIDC exchange, not stored in the session.
 	EmailVerified bool `json:"-"`
+	// IDToken is the raw ID token, kept only as id_token_hint for the provider logout.
+	IDToken string `json:"-"`
 }
 
 const SessionTTL = 7 * 24 * time.Hour
@@ -60,9 +63,10 @@ func (s Sessions) Verify(token string) (User, error) {
 type OIDC struct {
 	Issuer, ClientID, ClientSecret, RedirectURL string
 
-	mu       sync.Mutex
-	oauth    *oauth2.Config
-	verifier *oidc.IDTokenVerifier
+	mu         sync.Mutex
+	oauth      *oauth2.Config
+	verifier   *oidc.IDTokenVerifier
+	endSession string // empty when the provider has no RP-initiated logout
 }
 
 func (o *OIDC) init(ctx context.Context) error {
@@ -75,6 +79,11 @@ func (o *OIDC) init(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("oidc discovery: %w", err)
 	}
+	var meta struct {
+		EndSession string `json:"end_session_endpoint"`
+	}
+	_ = p.Claims(&meta)
+	o.endSession = meta.EndSession
 	o.verifier = p.Verifier(&oidc.Config{ClientID: o.ClientID})
 	o.oauth = &oauth2.Config{
 		ClientID: o.ClientID, ClientSecret: o.ClientSecret, RedirectURL: o.RedirectURL,
@@ -118,5 +127,25 @@ func (o *OIDC) Exchange(ctx context.Context, code, nonce string) (User, error) {
 	if err := idt.Claims(&c); err != nil {
 		return User{}, err
 	}
-	return User{Sub: idt.Subject, Name: c.Name, Email: c.Email, EmailVerified: c.EmailVerified}, nil
+	return User{Sub: idt.Subject, Name: c.Name, Email: c.Email, EmailVerified: c.EmailVerified, IDToken: raw}, nil
+}
+
+// LogoutURL is the provider's end-session URL that comes back to redirectTo, or "" when the
+// provider has none (or is down): then only the local session ends.
+func (o *OIDC) LogoutURL(ctx context.Context, idToken, redirectTo string) string {
+	if o.init(ctx) != nil || o.endSession == "" {
+		return ""
+	}
+	u, err := url.Parse(o.endSession)
+	if err != nil {
+		return ""
+	}
+	q := u.Query()
+	q.Set("client_id", o.ClientID)
+	q.Set("post_logout_redirect_uri", redirectTo)
+	if idToken != "" {
+		q.Set("id_token_hint", idToken)
+	}
+	u.RawQuery = q.Encode()
+	return u.String()
 }

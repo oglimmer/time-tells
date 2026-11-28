@@ -28,6 +28,7 @@ import (
 const (
 	sessionCookie = "tt_session"
 	oidcCookie    = "tt_oidc"
+	idTokenCookie = "tt_idt" // id_token_hint for the provider logout
 	maxJSONBody   = 1 << 20
 	MaxImageBody  = timeline.MaxImageBytes
 )
@@ -176,6 +177,7 @@ func (a *App) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, a.cookie(sessionCookie, tok, int(auth.SessionTTL.Seconds()), "/"))
+	http.SetCookie(w, a.cookie(idTokenCookie, u.IDToken, int(auth.SessionTTL.Seconds()), "/"))
 	http.Redirect(w, r, a.Cfg.AppURL+safeNext(string(nextRaw)), http.StatusFound)
 }
 
@@ -202,9 +204,16 @@ func (a *App) deleteConnection(w http.ResponseWriter, r *http.Request) {
 	respond(w, r, http.StatusNoContent, nil, err)
 }
 
-func (a *App) logout(w http.ResponseWriter, _ *http.Request) {
+// logout ends the local session and returns the provider logout URL (empty when there is none);
+// the browser goes there so the provider session ends too.
+func (a *App) logout(w http.ResponseWriter, r *http.Request) {
+	var idToken string
+	if c, err := r.Cookie(idTokenCookie); err == nil {
+		idToken = c.Value
+	}
 	http.SetCookie(w, a.cookie(sessionCookie, "", -1, "/"))
-	w.WriteHeader(http.StatusNoContent)
+	http.SetCookie(w, a.cookie(idTokenCookie, "", -1, "/"))
+	writeJSON(w, http.StatusOK, map[string]string{"url": a.OIDC.LogoutURL(r.Context(), idToken, a.Cfg.AppURL+"/")})
 }
 
 // deleteAccount erases all data of the user and logs them out. Access is revoked first so a
