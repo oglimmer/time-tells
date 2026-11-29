@@ -23,7 +23,7 @@ const story = ref(toEditBlocks(props.event?.story))
 const translations = ref(
   props.langs.map((lang) => {
     const t = props.event?.translations[lang]
-    return { lang, title: t?.title ?? '', body: t?.body ?? '', story: toEditBlocks(t?.story) }
+    return { lang, title: t?.title ?? '', body: t?.body ?? '', imageId: t?.imageId ?? null, busy: false, story: toEditBlocks(t?.story) }
   }),
 )
 const licenses = ref<License[]>((props.event?.licenses ?? []).map((l) => ({ ...l })))
@@ -32,7 +32,7 @@ const error = ref('')
 const saving = ref(false)
 const imageBusy = ref(false)
 const uploading = computed(
-  () => imageBusy.value || [story.value, ...translations.value.map((t) => t.story)].some((s) => s.some((b) => b.busy)),
+  () => imageBusy.value || translations.value.some((t) => t.busy) || [story.value, ...translations.value.map((t) => t.story)].some((s) => s.some((b) => b.busy)),
 )
 const summaryPicker = ref<InstanceType<typeof ImagePicker> | null>(null)
 
@@ -52,7 +52,7 @@ async function submit() {
     story: cleanStory(story.value),
     licenses: licenses.value,
     translations: Object.fromEntries(
-      translations.value.map((t) => [t.lang, { title: t.title.trim(), body: t.body, story: cleanStory(t.story) }]),
+      translations.value.map((t) => [t.lang, { title: t.title.trim(), body: t.body, imageId: t.imageId, story: cleanStory(t.story) }]),
     ),
   }
   try {
@@ -101,9 +101,9 @@ async function submit() {
 
     <StoryEditor v-model="story" />
 
-    <details v-for="t in translations" :key="t.lang" class="translation" :open="!!(t.title || t.body || t.story.length)">
+    <details v-for="t in translations" :key="t.lang" class="translation" :open="!!(t.title || t.body || t.imageId || t.story.length)">
       <summary>Translation: {{ langName(t.lang) }}</summary>
-      <p class="hint">Empty fields show the main text.</p>
+      <p class="hint">Empty fields show the main text and image. The story here has its own text and image blocks.</p>
       <div class="field">
         <label :for="`${uid}-title-${t.lang}`">Title</label>
         <input :id="`${uid}-title-${t.lang}`" v-model="t.title" type="text" maxlength="200" :lang="t.lang" />
@@ -112,6 +112,8 @@ async function submit() {
         <label :for="`${uid}-body-${t.lang}`">Summary</label>
         <textarea :id="`${uid}-body-${t.lang}`" v-model="t.body" rows="4" :lang="t.lang"></textarea>
       </div>
+      <p class="hint">Image for this language, only when the main image has text in it:</p>
+      <ImagePicker v-model="t.imageId" v-model:busy="t.busy" :alt="t.title || form.title || 'event image'" />
       <StoryEditor v-model="t.story" />
     </details>
 

@@ -53,6 +53,8 @@ type EventText struct {
 	Title string       `json:"title"`
 	Body  string       `json:"body"`
 	Story []StoryBlock `json:"story"`
+	// ImageID: summary image for this language (an image with text in it); nil shows the main image
+	ImageID *string `json:"imageId,omitempty"`
 }
 
 const maxLangs = 20
@@ -231,6 +233,9 @@ func (in *EventInput) imageIDs() []string {
 	stories := [][]StoryBlock{in.Story}
 	for _, t := range in.Translations {
 		stories = append(stories, t.Story)
+		if t.ImageID != nil {
+			ids = append(ids, *t.ImageID)
+		}
 	}
 	for _, story := range stories {
 		for _, b := range story {
@@ -283,7 +288,13 @@ func (in *EventInput) normalize() error {
 		if t.Story, err = normalizeStory(t.Story); err != nil {
 			return err
 		}
-		if t.Title != "" || t.Body != "" || len(t.Story) > 0 { // an empty translation is just not there
+		if t.ImageID != nil && *t.ImageID == "" {
+			t.ImageID = nil
+		}
+		if t.ImageID != nil && !ValidID(*t.ImageID) {
+			return InvalidError("unknown image")
+		}
+		if t.Title != "" || t.Body != "" || len(t.Story) > 0 || t.ImageID != nil { // an empty translation is just not there
 			out[l] = t
 		}
 	}

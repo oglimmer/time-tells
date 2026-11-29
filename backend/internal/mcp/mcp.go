@@ -40,7 +40,7 @@ Timeline descriptions, event summaries and story text are Markdown (headings, em
 Dates are YYYY-MM-DD plus a date_precision of year, month or day (for a year-only date use e.g. 1969-01-01 with precision year).
 Typical flow: create_timeline -> add_event for each event -> share the public_url returned. To use an image, first call upload_image_from_url or upload_image and pass the returned image_id.
 Use list_timelines / get_timeline to find ids before updating or deleting.
-Languages: lang is the language of the main texts (default en). A timeline can hold translations in other languages: set them on the timeline first (translations on create_timeline / update_timeline), then per event (translations on add_event / update_event: title, summary, story). Readers see the language their browser asks for when the timeline has it, otherwise default_lang (the main language or one of the translations). Empty translated fields fall back to the main text.`
+Languages: lang is the language of the main texts (default en). A timeline can hold translations in other languages: set them on the timeline first (translations on create_timeline / update_timeline), then per event (translations on add_event / update_event: title, summary, story, image_id for an image with text in that language). Readers see the language their browser asks for when the timeline has it, otherwise default_lang (the main language or one of the translations). Empty translated fields fall back to the main text.`
 
 type ctxKey struct{}
 
@@ -128,15 +128,18 @@ type EventOut struct {
 }
 
 type EventTextOut struct {
-	Title   string          `json:"title,omitempty"`
-	Summary string          `json:"summary,omitempty"`
-	Story   []StoryBlockOut `json:"story,omitempty"`
+	Title    string          `json:"title,omitempty"`
+	Summary  string          `json:"summary,omitempty"`
+	Story    []StoryBlockOut `json:"story,omitempty"`
+	ImageID  string          `json:"image_id,omitempty"`
+	ImageURL string          `json:"image_url,omitempty"`
 }
 
 type EventTextIn struct {
 	Title   string         `json:"title,omitempty" jsonschema:"title in this language; empty shows the main title"`
 	Summary string         `json:"summary,omitempty" jsonschema:"Markdown summary in this language; empty shows the main summary"`
-	Story   []StoryBlockIn `json:"story,omitempty" jsonschema:"full story in this language as ordered blocks; empty shows the main story"`
+	Story   []StoryBlockIn `json:"story,omitempty" jsonschema:"full story in this language as ordered blocks (own images allowed); empty shows the main story"`
+	ImageID string         `json:"image_id,omitempty" jsonschema:"summary image for this language, e.g. when the image has text in it; empty shows the main image"`
 }
 
 type TimelineDetailOut struct {
@@ -427,7 +430,7 @@ func merge[T any](cur, add map[string]T, remove []string) map[string]T {
 func eventTextsIn(in map[string]EventTextIn) map[string]timeline.EventText {
 	out := map[string]timeline.EventText{}
 	for l, t := range in {
-		out[l] = timeline.EventText{Title: t.Title, Body: t.Summary, Story: storyIn(t.Story)}
+		out[l] = timeline.EventText{Title: t.Title, Body: t.Summary, Story: storyIn(t.Story), ImageID: ptr(t.ImageID)}
 	}
 	return out
 }
@@ -517,7 +520,11 @@ func (d Deps) event(publicURL string, e timeline.Event) EventOut {
 		out.ImageID, out.ImageURL = *e.ImageID, d.imageURL(*e.ImageID)
 	}
 	for l, t := range e.Translations {
-		out.Translations[l] = EventTextOut{Title: t.Title, Summary: t.Body, Story: d.story(t.Story)}
+		to := EventTextOut{Title: t.Title, Summary: t.Body, Story: d.story(t.Story)}
+		if t.ImageID != nil {
+			to.ImageID, to.ImageURL = *t.ImageID, d.imageURL(*t.ImageID)
+		}
+		out.Translations[l] = to
 	}
 	if len(e.Story) > 0 {
 		out.StoryURL = publicURL + "/e/" + e.ID

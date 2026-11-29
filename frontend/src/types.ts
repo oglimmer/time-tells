@@ -50,6 +50,7 @@ export interface EventText {
   title: string
   body: string
   story: StoryBlock[]
+  imageId?: string | null // summary image for this language; none shows the main image
 }
 
 export interface TimelineDetail extends Timeline {

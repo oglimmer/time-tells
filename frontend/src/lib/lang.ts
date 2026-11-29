@@ -51,7 +51,7 @@ export function localize(t: TimelineDetail, lang = shownLang(t)): TimelineDetail
     ...localizeTimeline(t, lang),
     events: t.events.map((e) => {
       const tr = e.translations[lang]
-      return tr ? { ...e, title: tr.title || e.title, body: tr.body || e.body, story: tr.story.length ? tr.story : e.story } : e
+      return tr ? { ...e, title: tr.title || e.title, body: tr.body || e.body, imageId: tr.imageId || e.imageId, story: tr.story.length ? tr.story : e.story } : e
     }),
   }
 }

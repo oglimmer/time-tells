@@ -146,16 +146,17 @@ func TestLanguages(t *testing.T) {
 			t.Errorf("%+v: want InvalidError, got %v", bad, err)
 		}
 	}
-	img := "00000000-0000-0000-0000-000000000001"
+	img, img2 := "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002"
 	ev := EventInput{Title: "x", EventDate: "2021-01-01", DatePrecision: "day", Translations: map[string]EventText{
 		"de": {Title: " Hallo "},
 		"fr": {Title: " "}, // empty: dropped
 		"it": {Story: []StoryBlock{{Type: "image", ImageID: &img}}},
+		"es": {ImageID: &img2},
 	}}
-	if err := ev.normalize(); err != nil || len(ev.Translations) != 2 || ev.Translations["de"].Title != "Hallo" {
+	if err := ev.normalize(); err != nil || len(ev.Translations) != 3 || ev.Translations["de"].Title != "Hallo" {
 		t.Fatalf("got %+v, %v", ev.Translations, err)
 	}
-	if ids := ev.imageIDs(); len(ids) != 1 || ids[0] != img {
-		t.Errorf("imageIDs = %v, want the translated story's image", ids)
+	if ids := ev.imageIDs(); len(ids) != 2 {
+		t.Errorf("imageIDs = %v, want the translated story image and summary image", ids)
 	}
 }
