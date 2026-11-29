@@ -42,6 +42,8 @@ type Server struct {
 	Secret []byte // HMAC key for consent CSRF tokens
 	// CurrentUser returns the browser user from the session cookie, if logged in.
 	CurrentUser func(*http.Request) (auth.User, bool)
+	// Allowed reports whether the grant's email may still use the app (ALLOWED_EMAILS); nil allows all.
+	Allowed func(email string) bool
 }
 
 // Resource is the canonical URI of the MCP server (RFC 8707 audience).
@@ -476,6 +478,9 @@ func (s *Server) VerifyAccessToken(ctx context.Context, token string) (auth.User
 		return auth.User{}, err
 	}
 	if resource != s.Resource() { // audience check (RFC 8707)
+		return auth.User{}, ErrInvalidToken
+	}
+	if s.Allowed != nil && !s.Allowed(u.Email) {
 		return auth.User{}, ErrInvalidToken
 	}
 	if lastUsed == nil || time.Since(*lastUsed) > time.Minute {

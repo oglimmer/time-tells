@@ -46,6 +46,11 @@ func TestFlowDB(t *testing.T) {
 	if got, err := s.VerifyAccessToken(ctx, tok.AccessToken); err != nil || got != u {
 		t.Fatalf("VerifyAccessToken = %+v, %v", got, err)
 	}
+	s.Allowed = func(string) bool { return false } // email removed from ALLOWED_EMAILS
+	if _, err := s.VerifyAccessToken(ctx, tok.AccessToken); err != ErrInvalidToken {
+		t.Errorf("token of a no longer allowed email: %v", err)
+	}
+	s.Allowed = nil
 	if _, err := s.VerifyAccessToken(ctx, tok.RefreshToken); err == nil {
 		t.Error("refresh token accepted as access token")
 	}

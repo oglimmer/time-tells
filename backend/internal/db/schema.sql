@@ -1,3 +1,7 @@
+-- Runs as one implicit transaction; the lock serialises parallel starters (replicas, test packages),
+-- which would otherwise race on CREATE ... IF NOT EXISTS.
+SELECT pg_advisory_xact_lock(7311);
+
 CREATE TABLE IF NOT EXISTS timelines (
     id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     slug        text UNIQUE NOT NULL,

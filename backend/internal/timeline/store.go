@@ -187,10 +187,9 @@ func (s *Store) checkEvent(ctx context.Context, owner string, in *EventInput) er
 	return nil
 }
 
-func (s *Store) touch(ctx context.Context, timelineID string) error {
-	_, err := s.DB.Exec(ctx, `UPDATE timelines SET updated_at = now() WHERE id = $1`, timelineID)
-	return err
-}
+// touchSQL bumps the timeline's updated_at in the same statement as the event write (CTE "e"),
+// so a failure can never report an error for a write that already happened.
+const touchSQL = `, u AS (UPDATE timelines SET updated_at = now() WHERE id IN (SELECT timeline_id FROM e))`
 
 func (s *Store) CreateEvent(ctx context.Context, owner, timelineID string, in EventInput) (Event, error) {
 	if !ValidID(timelineID) {
@@ -199,13 +198,9 @@ func (s *Store) CreateEvent(ctx context.Context, owner, timelineID string, in Ev
 	if err := s.checkEvent(ctx, owner, &in); err != nil {
 		return Event{}, err
 	}
-	e, err := scanEvent(s.DB.QueryRow(ctx, `INSERT INTO events AS e (timeline_id, title, event_date, date_precision, body, image_id, story)
-		SELECT t.id, $3, $4, $5, $6, $7, $8 FROM timelines t WHERE t.id = $1 AND t.owner_sub = $2
-		RETURNING `+evCols, timelineID, owner, in.Title, in.EventDate, in.DatePrecision, in.Body, in.ImageID, in.Story))
-	if err != nil {
-		return Event{}, err
-	}
-	return e, s.touch(ctx, e.TimelineID)
+	return scanEvent(s.DB.QueryRow(ctx, `WITH e AS (INSERT INTO events (timeline_id, title, event_date, date_precision, body, image_id, story)
+		SELECT t.id, $3, $4, $5, $6, $7, $8 FROM timelines t WHERE t.id = $1 AND t.owner_sub = $2 RETURNING *)`+touchSQL+`
+		SELECT `+evCols+` FROM e`, timelineID, owner, in.Title, in.EventDate, in.DatePrecision, in.Body, in.ImageID, in.Story))
 }
 
 func (s *Store) UpdateEvent(ctx context.Context, owner, id string, in EventInput) (Event, error) {
@@ -215,13 +210,9 @@ func (s *Store) UpdateEvent(ctx context.Context, owner, id string, in EventInput
 	if err := s.checkEvent(ctx, owner, &in); err != nil {
 		return Event{}, err
 	}
-	e, err := scanEvent(s.DB.QueryRow(ctx, `UPDATE events e SET title = $3, event_date = $4, date_precision = $5, body = $6, image_id = $7, story = $8, updated_at = now()
-		FROM timelines t WHERE e.id = $1 AND e.timeline_id = t.id AND t.owner_sub = $2
-		RETURNING `+evCols, id, owner, in.Title, in.EventDate, in.DatePrecision, in.Body, in.ImageID, in.Story))
-	if err != nil {
-		return Event{}, err
-	}
-	return e, s.touch(ctx, e.TimelineID)
+	return scanEvent(s.DB.QueryRow(ctx, `WITH e AS (UPDATE events e SET title = $3, event_date = $4, date_precision = $5, body = $6, image_id = $7, story = $8, updated_at = now()
+		FROM timelines t WHERE e.id = $1 AND e.timeline_id = t.id AND t.owner_sub = $2 RETURNING e.*)`+touchSQL+`
+		SELECT `+evCols+` FROM e`, id, owner, in.Title, in.EventDate, in.DatePrecision, in.Body, in.ImageID, in.Story))
 }
 
 func (s *Store) DeleteEvent(ctx context.Context, owner, id string) error {
@@ -229,12 +220,8 @@ func (s *Store) DeleteEvent(ctx context.Context, owner, id string) error {
 		return ErrNotFound
 	}
 	var timelineID string
-	err := s.DB.QueryRow(ctx, `DELETE FROM events e USING timelines t WHERE e.id = $1 AND e.timeline_id = t.id AND t.owner_sub = $2
-		RETURNING e.timeline_id::text`, id, owner).Scan(&timelineID)
-	if err != nil {
-		return notFound(err)
-	}
-	return s.touch(ctx, timelineID)
+	return notFound(s.DB.QueryRow(ctx, `WITH e AS (DELETE FROM events e USING timelines t WHERE e.id = $1 AND e.timeline_id = t.id AND t.owner_sub = $2
+		RETURNING e.timeline_id)`+touchSQL+` SELECT timeline_id::text FROM e`, id, owner).Scan(&timelineID))
 }
 
 func (s *Store) SaveImage(ctx context.Context, owner, contentType string, data []byte) (string, error) {

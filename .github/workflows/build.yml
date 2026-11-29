@@ -21,6 +21,18 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # the *DB tests (owner isolation, OAuth flow, account deletion) skip without it
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: timetells
+          POSTGRES_USER: timetells
+          POSTGRES_PASSWORD: timetells
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
 
@@ -31,6 +43,8 @@ jobs:
 
       - name: Backend vet & test
         working-directory: backend
+        env:
+          TT_TEST_DATABASE_URL: postgres://timetells:timetells@localhost:5432/timetells?sslmode=disable
         run: go vet ./... && go test ./...
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7

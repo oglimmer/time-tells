@@ -59,7 +59,8 @@ func (a *App) Routes() http.Handler {
 	r.Route("/api", func(r chi.Router) {
 		r.Get("/public/timelines", a.publicList)
 		r.Get("/public/timelines/{slug}", a.publicGet)
-		r.Get("/images/{id}", a.image)
+		// each request holds a whole image (up to 10 MB, ~2 copies) in memory: cap parallel ones so the pod is not OOM-killed
+		r.With(middleware.ThrottleBacklog(4, 50, 30*time.Second)).Get("/images/{id}", a.image)
 
 		r.Group(func(r chi.Router) {
 			r.Use(a.requireSession)
@@ -181,14 +182,16 @@ func (a *App) callback(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, a.Cfg.AppURL+safeNext(string(nextRaw)), http.StatusFound)
 }
 
-// SessionUser returns the user of a valid session cookie.
+// SessionUser returns the user of a valid session cookie whose email is still allowed
+// (ALLOWED_EMAILS is checked on every request, so removing someone takes effect at once).
+// Verified is true: a list in place at login already required email_verified.
 func (a *App) SessionUser(r *http.Request) (auth.User, bool) {
 	c, err := r.Cookie(sessionCookie)
 	if err != nil {
 		return auth.User{}, false
 	}
 	u, err := a.Sessions.Verify(c.Value)
-	return u, err == nil
+	return u, err == nil && a.Cfg.LoginAllowed(u.Email, true)
 }
 
 func (a *App) listConnections(w http.ResponseWriter, r *http.Request) {
@@ -235,13 +238,8 @@ func (a *App) deleteAccount(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) requireSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		c, err := r.Cookie(sessionCookie)
-		if err != nil {
-			writeErr(w, http.StatusUnauthorized, "not logged in")
-			return
-		}
-		u, err := a.Sessions.Verify(c.Value)
-		if err != nil {
+		u, ok := a.SessionUser(r)
+		if !ok {
 			writeErr(w, http.StatusUnauthorized, "not logged in")
 			return
 		}

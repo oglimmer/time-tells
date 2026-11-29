@@ -107,3 +107,57 @@ func TestHiddenDB(t *testing.T) {
 		t.Fatalf("update keeps hidden: %+v %v", tl, err)
 	}
 }
+
+// TestEventTouchDB checks every event write bumps the timeline's updated_at and keeps owner scoping.
+func TestEventTouchDB(t *testing.T) {
+	dsn := os.Getenv("TT_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TT_TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	pool, err := db.Open(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	s := &Store{DB: pool}
+	const owner = "touch-test"
+	defer s.DeleteOwner(ctx, owner)
+	tl, err := s.Create(ctx, owner, "", TimelineInput{Title: "t", Slug: owner})
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := tl.UpdatedAt
+	bumped := func(step string) {
+		t.Helper()
+		d, err := s.GetOwned(ctx, owner, tl.ID)
+		if err != nil || !d.UpdatedAt.After(last) {
+			t.Fatalf("%s: updated_at %v not after %v (%v)", step, d.UpdatedAt, last, err)
+		}
+		last = d.UpdatedAt
+	}
+	in := EventInput{Title: "e", EventDate: "2000-01-01", DatePrecision: "day"}
+	e, err := s.CreateEvent(ctx, owner, tl.ID, in)
+	if err != nil || e.TimelineID != tl.ID {
+		t.Fatalf("create: %+v %v", e, err)
+	}
+	bumped("create")
+	in.Title = "e2"
+	if e, err = s.UpdateEvent(ctx, owner, e.ID, in); err != nil || e.Title != "e2" {
+		t.Fatalf("update: %+v %v", e, err)
+	}
+	bumped("update")
+	if _, err := s.UpdateEvent(ctx, "someone-else", e.ID, in); err != ErrNotFound {
+		t.Errorf("foreign update: %v", err)
+	}
+	if err := s.DeleteEvent(ctx, "someone-else", e.ID); err != ErrNotFound {
+		t.Errorf("foreign delete: %v", err)
+	}
+	if err := s.DeleteEvent(ctx, owner, e.ID); err != nil {
+		t.Fatal(err)
+	}
+	bumped("delete")
+	if err := s.DeleteEvent(ctx, owner, e.ID); err != ErrNotFound {
+		t.Errorf("second delete: %v", err)
+	}
+}
