@@ -44,6 +44,7 @@ func main() {
 	app.OAuth = &oauth.Server{DB: pool, Issuer: cfg.AppURL, Secret: []byte(cfg.SessionSecret), CurrentUser: app.SessionUser,
 		Allowed: func(email string) bool { return cfg.LoginAllowed(email, true) }}
 	go app.OAuth.RunCleanup(ctx)
+	go app.Store.CleanOld(ctx)
 	app.MCP = mcp.New(mcp.Deps{Store: app.Store, Fetch: app.Fetch, Verifier: app.OAuth, AppURL: cfg.AppURL})
 	srv := app.NewHTTPServer()
 	go func() {

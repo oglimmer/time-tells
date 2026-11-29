@@ -86,6 +86,9 @@ All have dev defaults that match `compose.yml`; see `.env.example`.
 - Kubernetes: see `helm/README.md`.
 - Images are stored in Postgres (`images` table), so the database backup covers them.
   Images are not deleted when an event or timeline is deleted.
+- Every stored image (PNG, JPEG, WebP) is re-encoded: metadata such as EXIF/GPS is removed, the EXIF rotation is applied
+  and the long edge is at most 1600 px (max 30 megapixels in). GIFs are kept as they are (animation). Images stored
+  before this are cleaned once in the background at startup.
 - Event images come from a file upload, a pasted image (Ctrl/Cmd+V in the event form), or a URL
   (`POST /api/admin/images/from-url`, `{"url": "https://..."}`): the server downloads and stores a copy,
   max 10 MB, at most 3 redirects, and refuses private, loopback and link-local addresses (checked at connect time).

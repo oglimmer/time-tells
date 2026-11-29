@@ -3,6 +3,7 @@ package timeline
 import (
 	"context"
 	"errors"
+	"log"
 	"net/http"
 	"time"
 
@@ -226,7 +227,7 @@ func (s *Store) DeleteEvent(ctx context.Context, owner, id string) error {
 
 func (s *Store) SaveImage(ctx context.Context, owner, contentType string, data []byte) (string, error) {
 	var id string
-	err := s.DB.QueryRow(ctx, `INSERT INTO images (owner_sub, content_type, data) VALUES ($1, $2, $3) RETURNING id::text`,
+	err := s.DB.QueryRow(ctx, `INSERT INTO images (owner_sub, content_type, data, clean) VALUES ($1, $2, $3, true) RETURNING id::text`,
 		owner, contentType, data).Scan(&id)
 	return id, err
 }
@@ -252,7 +253,7 @@ const MaxImageBytes = 10 << 20
 
 var allowedImages = map[string]bool{"image/png": true, "image/jpeg": true, "image/webp": true, "image/gif": true}
 
-// SaveUpload sniffs the bytes (never trusting a client or remote Content-Type) and stores allowed images.
+// SaveUpload sniffs the bytes (never trusting a client or remote Content-Type), cleans and stores allowed images.
 func (s *Store) SaveUpload(ctx context.Context, owner string, data []byte) (string, error) {
 	if len(data) > MaxImageBytes {
 		return "", InvalidError("image too large (max 10 MB)")
@@ -261,5 +262,41 @@ func (s *Store) SaveUpload(ctx context.Context, owner string, data []byte) (stri
 	if !allowedImages[ct] {
 		return "", InvalidError("only PNG, JPEG, WebP and GIF images are allowed")
 	}
+	ct, data, err := cleanImage(ct, data)
+	if err != nil {
+		return "", err
+	}
 	return s.SaveImage(ctx, owner, ct, data)
+}
+
+// CleanOld runs cleanImage once over images stored before uploads were cleaned (full size, EXIF/GPS kept).
+// An image that fails stays as it is and is retried on the next start.
+func (s *Store) CleanOld(ctx context.Context) {
+	rows, err := s.DB.Query(ctx, `SELECT id::text FROM images WHERE NOT clean`)
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string]) // CollectRows also reports the Query error
+	if err != nil {
+		log.Printf("WARN clean old images: %v", err)
+		return
+	}
+	n := 0
+	for _, id := range ids {
+		ct, data, err := s.Image(ctx, id)
+		if err == nil {
+			ct, data, err = cleanImage(ct, data)
+		}
+		if err == nil {
+			_, err = s.DB.Exec(ctx, `UPDATE images SET content_type = $2, data = $3, clean = true WHERE id = $1 AND NOT clean`, id, ct, data)
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		if err != nil {
+			log.Printf("WARN clean image %s: %v", id, err)
+			continue
+		}
+		n++
+	}
+	if n > 0 {
+		log.Printf("INFO cleaned %d old image(s): metadata removed, long edge max %d px", n, maxEdge)
+	}
 }

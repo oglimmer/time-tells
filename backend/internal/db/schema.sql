@@ -40,6 +40,9 @@ ALTER TABLE timelines ADD COLUMN IF NOT EXISTS public boolean NOT NULL DEFAULT t
 -- owner's display name at creation, shown as the author
 ALTER TABLE timelines ADD COLUMN IF NOT EXISTS owner_name text NOT NULL DEFAULT '';
 
+-- false: stored before uploads were re-encoded (EXIF/GPS kept, full size); Store.CleanOld fixes these once
+ALTER TABLE images ADD COLUMN IF NOT EXISTS clean boolean NOT NULL DEFAULT false;
+
 CREATE INDEX IF NOT EXISTS events_timeline_idx ON events (timeline_id, event_date, created_at);
 CREATE INDEX IF NOT EXISTS timelines_owner_idx ON timelines (owner_sub);
 

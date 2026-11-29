@@ -1,6 +1,7 @@
 package timeline
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"testing"
@@ -159,5 +160,36 @@ func TestEventTouchDB(t *testing.T) {
 	bumped("delete")
 	if err := s.DeleteEvent(ctx, owner, e.ID); err != ErrNotFound {
 		t.Errorf("second delete: %v", err)
+	}
+}
+
+// TestCleanOldDB checks that images stored before cleaning get their metadata removed once.
+func TestCleanOldDB(t *testing.T) {
+	dsn := os.Getenv("TT_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TT_TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	pool, err := db.Open(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	s := &Store{DB: pool}
+	const owner = "clean-old-test"
+	defer s.DeleteOwner(ctx, owner)
+	var id string
+	if err := pool.QueryRow(ctx, `INSERT INTO images (owner_sub, content_type, data) VALUES ($1, 'image/jpeg', $2) RETURNING id::text`,
+		owner, withExif(t, encodeJPEG(t, 40, 20), 6)).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	s.CleanOld(ctx)
+	ct, data, err := s.Image(ctx, id)
+	if err != nil || ct != "image/jpeg" || bytes.Contains(data, []byte("GPS-")) {
+		t.Fatalf("after CleanOld: %q, GPS kept=%v, %v", ct, bytes.Contains(data, []byte("GPS-")), err)
+	}
+	var clean bool
+	if err := pool.QueryRow(ctx, `SELECT clean FROM images WHERE id = $1`, id).Scan(&clean); err != nil || !clean {
+		t.Errorf("clean = %v, %v", clean, err)
 	}
 }
