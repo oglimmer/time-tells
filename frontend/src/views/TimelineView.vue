@@ -7,11 +7,14 @@ import { formatEventDate } from '../lib/format'
 import { cachedTimeline, fetchTimeline } from '../lib/timelineCache'
 import { renderMarkdown } from '../lib/markdown'
 import type { TimelineDetail } from '../types'
+import LangSwitch from '../components/LangSwitch.vue'
+import { localize } from '../lib/lang'
 
 const props = defineProps<{ slug: string }>()
 
 const route = useRoute()
-const timeline = ref<TimelineDetail | null>(null)
+const raw = ref<TimelineDetail | null>(null)
+const timeline = computed(() => raw.value && localize(raw.value))
 const notFound = ref(false)
 const error = ref('')
 const list = ref<HTMLOListElement | null>(null)
@@ -29,12 +32,11 @@ const span = computed(() => {
 
 async function load() {
   const cached = cachedTimeline(props.slug)
-  timeline.value = cached ?? null
+  raw.value = cached ?? null
   notFound.value = false
   error.value = ''
   try {
-    const t = cached ?? (timeline.value = await fetchTimeline(props.slug))
-    document.title = `${t.title} · Time Tells`
+    if (!cached) raw.value = await fetchTimeline(props.slug)
     await nextTick()
     // reveal only on the first visit: coming back from a story the cards must be settled for the zoom back
     if (!cached) observe()
@@ -73,6 +75,7 @@ function returnTo() {
 }
 
 watch(() => props.slug, load, { immediate: true })
+watch(() => timeline.value?.title, (t) => t && (document.title = `${t} · Time Tells`))
 onBeforeUnmount(() => {
   observer?.disconnect()
   document.title = 'Time Tells'
@@ -83,6 +86,7 @@ onBeforeUnmount(() => {
   <div class="page">
     <nav class="top">
       <RouterLink to="/">All timelines</RouterLink>
+      <LangSwitch v-if="raw" :timeline="raw" />
     </nav>
 
     <main v-if="notFound" class="state">
@@ -146,6 +150,11 @@ onBeforeUnmount(() => {
   padding: 1.5rem 1.25rem 6rem;
 }
 .top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
   font-size: 0.875rem;
 }
 .top a {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { localize, pickLang } from './lang'
+import { chooseLang, localize, pickLang, shownLang } from './lang'
 import type { TimelineDetail } from '../types'
 
 const t: TimelineDetail = {
@@ -31,5 +31,14 @@ describe('localize', () => {
   })
   it('keeps the main texts for the main language', () => {
     expect(localize(t, 'en').events[0].title).toBe('Start')
+  })
+})
+
+describe('shownLang', () => {
+  it('uses the reader pick while the timeline has that language', () => {
+    chooseLang('1', 'pt-br')
+    expect(shownLang(t)).toBe('pt-br')
+    chooseLang('1', 'fr') // no such translation (any more): back to the browser match or default
+    expect(shownLang(t)).toBe(pickLang(t))
   })
 })

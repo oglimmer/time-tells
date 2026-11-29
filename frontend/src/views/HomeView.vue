@@ -14,7 +14,7 @@ const sort = ref<'updated' | 'created' | 'title' | 'history'>('updated')
 // shortcut: filters the full public list in the browser; move search/sort to the API when there are thousands of timelines.
 const shown = computed(() => {
   const q = query.value.trim().toLowerCase()
-  const list = (timelines.value ?? []).filter(
+  const list = (timelines.value ?? []).map((t) => localizeTimeline(t)).filter(
     (t) => !q || `${t.title} ${t.description} ${t.ownerName}`.toLowerCase().includes(q),
   )
   if (sort.value === 'title') return list.sort((a, b) => a.title.localeCompare(b.title))
@@ -64,7 +64,7 @@ const span = (t: Timeline) =>
 
 onMounted(async () => {
   try {
-    timelines.value = (await api.publicTimelines()).map((t) => localizeTimeline(t))
+    timelines.value = await api.publicTimelines()
   } catch (e) {
     error.value = errMsg(e, 'The timelines could not be loaded.')
   }

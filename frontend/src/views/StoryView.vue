@@ -6,10 +6,13 @@ import { formatEventDate } from '../lib/format'
 import { cachedTimeline, fetchTimeline } from '../lib/timelineCache'
 import { renderMarkdown } from '../lib/markdown'
 import type { TimelineDetail } from '../types'
+import LangSwitch from '../components/LangSwitch.vue'
+import { localize } from '../lib/lang'
 
 const props = defineProps<{ slug: string; eventId: string }>()
 
-const timeline = ref<TimelineDetail | null>(null)
+const raw = ref<TimelineDetail | null>(null)
+const timeline = computed(() => raw.value && localize(raw.value))
 const notFound = ref(false)
 const error = ref('')
 
@@ -18,13 +21,12 @@ const back = computed(() => `/t/${props.slug}#e-${props.eventId}`)
 
 async function load() {
   // from the cache when coming from the timeline, so the first render is already the article
-  timeline.value = cachedTimeline(props.slug) ?? null
+  raw.value = cachedTimeline(props.slug) ?? null
   notFound.value = false
   error.value = ''
   try {
-    if (!timeline.value) timeline.value = await fetchTimeline(props.slug)
+    if (!raw.value) raw.value = await fetchTimeline(props.slug)
     if (!event.value) notFound.value = true
-    else document.title = `${event.value.title} · ${timeline.value.title}`
   } catch (e) {
     if (errStatus(e) === 404) notFound.value = true
     else error.value = errMsg(e, 'This story could not be loaded.')
@@ -32,6 +34,10 @@ async function load() {
 }
 
 watch(() => [props.slug, props.eventId], load, { immediate: true })
+watch(
+  () => event.value && `${event.value.title} · ${timeline.value!.title}`,
+  (t) => t && (document.title = t),
+)
 onBeforeUnmount(() => {
   document.title = 'Time Tells'
 })
@@ -57,6 +63,7 @@ onBeforeUnmount(() => {
       <nav class="top">
         <RouterLink :to="back">Back to timeline</RouterLink>
         <span class="context">{{ timeline.title }}</span>
+        <LangSwitch v-if="raw" :timeline="raw" />
       </nav>
 
       <main :lang="timeline.lang">
