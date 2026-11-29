@@ -7,6 +7,9 @@ export interface Timeline {
   description: string
   public: boolean
   ownerName: string
+  lang: string // language of the main texts
+  defaultLang: string // shown when the browser asks for none of the timeline's languages
+  translations: Record<string, TimelineText>
   createdAt: string
   updatedAt: string
   eventCount?: number
@@ -35,6 +38,18 @@ export interface TimelineEvent {
   imageId: string | null
   story: StoryBlock[]
   licenses: License[]
+  translations: Record<string, EventText>
+}
+
+// Texts in one language; empty fields fall back to the main text.
+export interface TimelineText {
+  title: string
+  description: string
+}
+export interface EventText {
+  title: string
+  body: string
+  story: StoryBlock[]
 }
 
 export interface TimelineDetail extends Timeline {
@@ -47,7 +62,7 @@ export interface User {
   email: string
 }
 
-export type TimelineInput = Pick<Timeline, 'title' | 'description' | 'public'> & { slug?: string }
+export type TimelineInput = Pick<Timeline, 'title' | 'description' | 'public' | 'lang' | 'defaultLang' | 'translations'> & { slug?: string }
 export type EventInput = Omit<TimelineEvent, 'id' | 'timelineId'>
 
 export interface Connection {

@@ -13,14 +13,17 @@ import (
 )
 
 type Timeline struct {
-	ID          string    `json:"id"`
-	Slug        string    `json:"slug"`
-	Title       string    `json:"title"`
-	Description string    `json:"description"`
-	Public      bool      `json:"public"`
-	OwnerName   string    `json:"ownerName"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
+	ID           string                  `json:"id"`
+	Slug         string                  `json:"slug"`
+	Title        string                  `json:"title"`
+	Description  string                  `json:"description"`
+	Public       bool                    `json:"public"`
+	OwnerName    string                  `json:"ownerName"`
+	Lang         string                  `json:"lang"`
+	DefaultLang  string                  `json:"defaultLang"`
+	Translations map[string]TimelineText `json:"translations"`
+	CreatedAt    time.Time               `json:"createdAt"`
+	UpdatedAt    time.Time               `json:"updatedAt"`
 }
 
 type Summary struct {
@@ -31,15 +34,16 @@ type Summary struct {
 }
 
 type Event struct {
-	ID            string       `json:"id"`
-	TimelineID    string       `json:"timelineId"`
-	Title         string       `json:"title"`
-	EventDate     string       `json:"eventDate"`
-	DatePrecision string       `json:"datePrecision"`
-	Body          string       `json:"body"`
-	ImageID       *string      `json:"imageId"`
-	Story         []StoryBlock `json:"story"`
-	Licenses      []License    `json:"licenses"`
+	ID            string               `json:"id"`
+	TimelineID    string               `json:"timelineId"`
+	Title         string               `json:"title"`
+	EventDate     string               `json:"eventDate"`
+	DatePrecision string               `json:"datePrecision"`
+	Body          string               `json:"body"`
+	ImageID       *string              `json:"imageId"`
+	Story         []StoryBlock         `json:"story"`
+	Licenses      []License            `json:"licenses"`
+	Translations  map[string]EventText `json:"translations"`
 }
 
 type Detail struct {
@@ -49,18 +53,18 @@ type Detail struct {
 
 type Store struct{ DB *pgxpool.Pool }
 
-const tlCols = `t.id::text, t.slug, t.title, t.description, t.public, t.owner_name, t.created_at, t.updated_at`
-const evCols = `e.id::text, e.timeline_id::text, e.title, to_char(e.event_date, 'YYYY-MM-DD'), e.date_precision, e.body, e.image_id::text, e.story, e.licenses`
+const tlCols = `t.id::text, t.slug, t.title, t.description, t.public, t.owner_name, t.lang, COALESCE(NULLIF(t.default_lang, ''), t.lang), t.translations, t.created_at, t.updated_at`
+const evCols = `e.id::text, e.timeline_id::text, e.title, to_char(e.event_date, 'YYYY-MM-DD'), e.date_precision, e.body, e.image_id::text, e.story, e.licenses, e.translations`
 
 func scanTimeline(row pgx.Row) (Timeline, error) {
 	var t Timeline
-	err := row.Scan(&t.ID, &t.Slug, &t.Title, &t.Description, &t.Public, &t.OwnerName, &t.CreatedAt, &t.UpdatedAt)
+	err := row.Scan(&t.ID, &t.Slug, &t.Title, &t.Description, &t.Public, &t.OwnerName, &t.Lang, &t.DefaultLang, &t.Translations, &t.CreatedAt, &t.UpdatedAt)
 	return t, notFound(err)
 }
 
 func scanEvent(row pgx.Row) (Event, error) {
 	var e Event
-	err := row.Scan(&e.ID, &e.TimelineID, &e.Title, &e.EventDate, &e.DatePrecision, &e.Body, &e.ImageID, &e.Story, &e.Licenses)
+	err := row.Scan(&e.ID, &e.TimelineID, &e.Title, &e.EventDate, &e.DatePrecision, &e.Body, &e.ImageID, &e.Story, &e.Licenses, &e.Translations)
 	return e, notFound(err)
 }
 
@@ -91,7 +95,7 @@ func (s *Store) List(ctx context.Context, owner string) ([]Summary, error) {
 	out := []Summary{}
 	for rows.Next() {
 		var x Summary
-		if err := rows.Scan(&x.ID, &x.Slug, &x.Title, &x.Description, &x.Public, &x.OwnerName, &x.CreatedAt, &x.UpdatedAt, &x.EventCount, &x.FirstYear, &x.LastYear); err != nil {
+		if err := rows.Scan(&x.ID, &x.Slug, &x.Title, &x.Description, &x.Public, &x.OwnerName, &x.Lang, &x.DefaultLang, &x.Translations, &x.CreatedAt, &x.UpdatedAt, &x.EventCount, &x.FirstYear, &x.LastYear); err != nil {
 			return nil, err
 		}
 		out = append(out, x)
@@ -138,8 +142,8 @@ func (s *Store) Create(ctx context.Context, owner, ownerName string, in Timeline
 	if err := in.normalize(); err != nil {
 		return Timeline{}, err
 	}
-	t, err := scanTimeline(s.DB.QueryRow(ctx, `INSERT INTO timelines AS t (slug, title, description, owner_sub, owner_name, public)
-		VALUES ($1, $2, $3, $4, $5, COALESCE($6, true)) RETURNING `+tlCols, in.Slug, in.Title, in.Description, owner, ownerName, in.Public))
+	t, err := scanTimeline(s.DB.QueryRow(ctx, `INSERT INTO timelines AS t (slug, title, description, owner_sub, owner_name, public, lang, default_lang, translations)
+		VALUES ($1, $2, $3, $4, $5, COALESCE($6, true), $7, $8, $9) RETURNING `+tlCols, in.Slug, in.Title, in.Description, owner, ownerName, in.Public, in.Lang, in.DefaultLang, in.Translations))
 	return t, slugErr(err)
 }
 
@@ -151,8 +155,9 @@ func (s *Store) Update(ctx context.Context, owner, ownerName, id string, in Time
 	if err := in.normalize(); err != nil {
 		return Timeline{}, err
 	}
-	t, err := scanTimeline(s.DB.QueryRow(ctx, `UPDATE timelines t SET slug = $3, title = $4, description = $5, public = COALESCE($6, t.public), owner_name = COALESCE(NULLIF($7, ''), t.owner_name), updated_at = now()
-		WHERE t.id = $1 AND t.owner_sub = $2 RETURNING `+tlCols, id, owner, in.Slug, in.Title, in.Description, in.Public, ownerName))
+	t, err := scanTimeline(s.DB.QueryRow(ctx, `UPDATE timelines t SET slug = $3, title = $4, description = $5, public = COALESCE($6, t.public), owner_name = COALESCE(NULLIF($7, ''), t.owner_name),
+		lang = $8, default_lang = $9, translations = $10, updated_at = now()
+		WHERE t.id = $1 AND t.owner_sub = $2 RETURNING `+tlCols, id, owner, in.Slug, in.Title, in.Description, in.Public, ownerName, in.Lang, in.DefaultLang, in.Translations))
 	return t, slugErr(err)
 }
 
@@ -204,9 +209,9 @@ func (s *Store) CreateEvent(ctx context.Context, owner, timelineID string, in Ev
 	if err := s.checkEvent(ctx, owner, &in); err != nil {
 		return Event{}, err
 	}
-	return scanEvent(s.DB.QueryRow(ctx, `WITH e AS (INSERT INTO events (timeline_id, title, event_date, date_precision, body, image_id, story, licenses)
-		SELECT t.id, $3, $4, $5, $6, $7, $8, $9 FROM timelines t WHERE t.id = $1 AND t.owner_sub = $2 RETURNING *)`+touchSQL+`
-		SELECT `+evCols+` FROM e`, timelineID, owner, in.Title, in.EventDate, in.DatePrecision, in.Body, in.ImageID, in.Story, in.Licenses))
+	return scanEvent(s.DB.QueryRow(ctx, `WITH e AS (INSERT INTO events (timeline_id, title, event_date, date_precision, body, image_id, story, licenses, translations)
+		SELECT t.id, $3, $4, $5, $6, $7, $8, $9, $10 FROM timelines t WHERE t.id = $1 AND t.owner_sub = $2 RETURNING *)`+touchSQL+`
+		SELECT `+evCols+` FROM e`, timelineID, owner, in.Title, in.EventDate, in.DatePrecision, in.Body, in.ImageID, in.Story, in.Licenses, in.Translations))
 }
 
 func (s *Store) UpdateEvent(ctx context.Context, owner, id string, in EventInput) (Event, error) {
@@ -216,9 +221,9 @@ func (s *Store) UpdateEvent(ctx context.Context, owner, id string, in EventInput
 	if err := s.checkEvent(ctx, owner, &in); err != nil {
 		return Event{}, err
 	}
-	return scanEvent(s.DB.QueryRow(ctx, `WITH e AS (UPDATE events e SET title = $3, event_date = $4, date_precision = $5, body = $6, image_id = $7, story = $8, licenses = $9, updated_at = now()
+	return scanEvent(s.DB.QueryRow(ctx, `WITH e AS (UPDATE events e SET title = $3, event_date = $4, date_precision = $5, body = $6, image_id = $7, story = $8, licenses = $9, translations = $10, updated_at = now()
 		FROM timelines t WHERE e.id = $1 AND e.timeline_id = t.id AND t.owner_sub = $2 RETURNING e.*)`+touchSQL+`
-		SELECT `+evCols+` FROM e`, id, owner, in.Title, in.EventDate, in.DatePrecision, in.Body, in.ImageID, in.Story, in.Licenses))
+		SELECT `+evCols+` FROM e`, id, owner, in.Title, in.EventDate, in.DatePrecision, in.Body, in.ImageID, in.Story, in.Licenses, in.Translations))
 }
 
 func (s *Store) DeleteEvent(ctx context.Context, owner, id string) error {

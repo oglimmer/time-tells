@@ -149,6 +149,15 @@ func TestEventTouchDB(t *testing.T) {
 		t.Fatalf("update: %+v %v", e, err)
 	}
 	bumped("update")
+	in.Translations = map[string]EventText{"de": {Title: "Ereignis"}}
+	if e, err = s.UpdateEvent(ctx, owner, e.ID, in); err != nil || e.Translations["de"].Title != "Ereignis" {
+		t.Fatalf("update translations: %+v %v", e.Translations, err)
+	}
+	tr := TimelineInput{Title: "t", Slug: owner, Lang: "en", DefaultLang: "de", Translations: map[string]TimelineText{"de": {Title: "Zeit"}}}
+	if tl2, err := s.Update(ctx, owner, "", tl.ID, tr); err != nil || tl2.DefaultLang != "de" || tl2.Translations["de"].Title != "Zeit" {
+		t.Fatalf("timeline translations: %+v %v", tl2, err)
+	}
+	bumped("translations")
 	if _, err := s.UpdateEvent(ctx, "someone-else", e.ID, in); err != ErrNotFound {
 		t.Errorf("foreign update: %v", err)
 	}

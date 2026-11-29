@@ -3,14 +3,15 @@ import { computed, reactive, ref, useId } from 'vue'
 import { api, errMsg } from '../api'
 import type { EventInput, License, TimelineEvent } from '../types'
 import { cleanStory, toEditBlocks } from '../lib/story'
+import { langName } from '../lib/lang'
 import ImagePicker from './ImagePicker.vue'
 import StoryEditor from './StoryEditor.vue'
 
-const props = defineProps<{ timelineId: string; event?: TimelineEvent }>()
+const props = defineProps<{ timelineId: string; event?: TimelineEvent; langs: string[] }>()
 const emit = defineEmits<{ saved: [ev: TimelineEvent]; cancel: [] }>()
 
 const uid = useId()
-const form = reactive<Omit<EventInput, 'story' | 'licenses'>>({
+const form = reactive<Omit<EventInput, 'story' | 'licenses' | 'translations'>>({
   title: props.event?.title ?? '',
   eventDate: props.event?.eventDate ?? '',
   datePrecision: props.event?.datePrecision ?? 'day',
@@ -18,12 +19,21 @@ const form = reactive<Omit<EventInput, 'story' | 'licenses'>>({
   imageId: props.event?.imageId ?? null,
 })
 const story = ref(toEditBlocks(props.event?.story))
+// one entry per timeline translation; empty ones are not saved
+const translations = ref(
+  props.langs.map((lang) => {
+    const t = props.event?.translations[lang]
+    return { lang, title: t?.title ?? '', body: t?.body ?? '', story: toEditBlocks(t?.story) }
+  }),
+)
 const licenses = ref<License[]>((props.event?.licenses ?? []).map((l) => ({ ...l })))
 const MAX_LICENSES = 20 // server limit
 const error = ref('')
 const saving = ref(false)
 const imageBusy = ref(false)
-const uploading = computed(() => imageBusy.value || story.value.some((b) => b.busy))
+const uploading = computed(
+  () => imageBusy.value || [story.value, ...translations.value.map((t) => t.story)].some((s) => s.some((b) => b.busy)),
+)
 const summaryPicker = ref<InstanceType<typeof ImagePicker> | null>(null)
 
 // Pickers handle pastes inside themselves; a paste elsewhere outside a text field goes to the summary image.
@@ -36,7 +46,15 @@ function onPaste(e: ClipboardEvent) {
 async function submit() {
   error.value = ''
   saving.value = true
-  const body: EventInput = { ...form, title: form.title.trim(), story: cleanStory(story.value), licenses: licenses.value }
+  const body: EventInput = {
+    ...form,
+    title: form.title.trim(),
+    story: cleanStory(story.value),
+    licenses: licenses.value,
+    translations: Object.fromEntries(
+      translations.value.map((t) => [t.lang, { title: t.title.trim(), body: t.body, story: cleanStory(t.story) }]),
+    ),
+  }
   try {
     const ev = props.event
       ? await api.updateEvent(props.event.id, body)
@@ -82,6 +100,20 @@ async function submit() {
     <ImagePicker ref="summaryPicker" v-model="form.imageId" v-model:busy="imageBusy" :alt="form.title || 'event image'" />
 
     <StoryEditor v-model="story" />
+
+    <details v-for="t in translations" :key="t.lang" class="translation" :open="!!(t.title || t.body || t.story.length)">
+      <summary>Translation: {{ langName(t.lang) }}</summary>
+      <p class="hint">Empty fields show the main text.</p>
+      <div class="field">
+        <label :for="`${uid}-title-${t.lang}`">Title</label>
+        <input :id="`${uid}-title-${t.lang}`" v-model="t.title" type="text" maxlength="200" :lang="t.lang" />
+      </div>
+      <div class="field">
+        <label :for="`${uid}-body-${t.lang}`">Summary</label>
+        <textarea :id="`${uid}-body-${t.lang}`" v-model="t.body" rows="4" :lang="t.lang"></textarea>
+      </div>
+      <StoryEditor v-model="t.story" />
+    </details>
 
     <fieldset class="licenses">
       <legend>Licenses <span class="optional">(optional)</span></legend>
@@ -140,6 +172,21 @@ async function submit() {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
   gap: 1rem;
+}
+.translation {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem 0 0;
+  border-top: 1px solid var(--rule);
+}
+.translation summary {
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.translation > .hint {
+  font-size: 0.8125rem;
+  color: var(--muted);
 }
 .licenses {
   display: grid;

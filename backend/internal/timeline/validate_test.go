@@ -129,3 +129,33 @@ func TestLicensesNormalize(t *testing.T) {
 		}
 	}
 }
+
+func TestLanguages(t *testing.T) {
+	in := TimelineInput{Title: "x", Lang: " DE ", Translations: map[string]TimelineText{"PT-BR": {Title: " Olá "}}}
+	if err := in.normalize(); err != nil || in.Lang != "de" || in.DefaultLang != "de" || in.Translations["pt-br"].Title != "Olá" {
+		t.Fatalf("got %+v, %v", in, err)
+	}
+	var inv InvalidError
+	for _, bad := range []TimelineInput{
+		{Title: "x", Lang: "english"},
+		{Title: "x", Translations: map[string]TimelineText{"en": {}}},  // same as the main language
+		{Title: "x", DefaultLang: "fr"},                                // not a translation
+		{Title: "x", Translations: map[string]TimelineText{"x_y": {}}}, // bad code
+	} {
+		if err := bad.normalize(); !errors.As(err, &inv) {
+			t.Errorf("%+v: want InvalidError, got %v", bad, err)
+		}
+	}
+	img := "00000000-0000-0000-0000-000000000001"
+	ev := EventInput{Title: "x", EventDate: "2021-01-01", DatePrecision: "day", Translations: map[string]EventText{
+		"de": {Title: " Hallo "},
+		"fr": {Title: " "}, // empty: dropped
+		"it": {Story: []StoryBlock{{Type: "image", ImageID: &img}}},
+	}}
+	if err := ev.normalize(); err != nil || len(ev.Translations) != 2 || ev.Translations["de"].Title != "Hallo" {
+		t.Fatalf("got %+v, %v", ev.Translations, err)
+	}
+	if ids := ev.imageIDs(); len(ids) != 1 || ids[0] != img {
+		t.Errorf("imageIDs = %v, want the translated story's image", ids)
+	}
+}

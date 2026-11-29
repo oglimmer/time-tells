@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api, errMsg } from '../api'
 import type { Timeline } from '../types'
 import { renderMarkdown } from '../lib/markdown'
+import { localizeTimeline } from '../lib/lang'
 import { formatYear, yearTicks } from '../lib/format'
 
 const timelines = ref<Timeline[] | null>(null)
@@ -63,7 +64,7 @@ const span = (t: Timeline) =>
 
 onMounted(async () => {
   try {
-    timelines.value = await api.publicTimelines()
+    timelines.value = (await api.publicTimelines()).map((t) => localizeTimeline(t))
   } catch (e) {
     error.value = errMsg(e, 'The timelines could not be loaded.')
   }
@@ -109,7 +110,7 @@ onMounted(async () => {
           <div><span v-for="y in domain.ticks" :key="y" :style="{ left: `${pct(y)}%` }"></span></div>
         </div>
         <ul class="rows">
-          <li v-for="(t, i) in shown" :key="t.id" :ref="watchRow" :data-id="t.id" :style="{ '--i': Math.min(i, 12) }">
+          <li v-for="(t, i) in shown" :key="t.id" :ref="watchRow" :data-id="t.id" :lang="t.lang" :style="{ '--i': Math.min(i, 12) }">
             <RouterLink :to="`/t/${t.slug}`" class="row">
               <div class="text">
                 <h2>{{ t.title }}</h2>

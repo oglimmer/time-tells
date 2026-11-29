@@ -99,7 +99,7 @@ onBeforeUnmount(() => {
       <p class="muted">Loading…</p>
     </main>
 
-    <main v-else>
+    <main v-else :lang="timeline.lang">
       <header class="hero">
         <h1>{{ timeline.title }}</h1>
         <div v-if="timeline.description" class="lede md" v-html="renderMarkdown(timeline.description)"></div>

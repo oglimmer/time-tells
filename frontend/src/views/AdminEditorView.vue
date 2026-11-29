@@ -4,13 +4,17 @@ import { useRouter } from 'vue-router'
 import { api, errMsg, errStatus } from '../api'
 import EventForm from '../components/EventForm.vue'
 import { formatEventDate, suggestSlug } from '../lib/format'
-import type { TimelineDetail, TimelineEvent } from '../types'
+import { LANG_PATTERN, langName } from '../lib/lang'
+import type { Timeline, TimelineDetail, TimelineEvent, TimelineText } from '../types'
 
 const props = defineProps<{ id?: string }>()
 const router = useRouter()
 
 const timeline = ref<TimelineDetail | null>(null)
-const form = reactive({ title: '', description: '', slug: '', public: true })
+const blank = () => ({ title: '', description: '', slug: '', public: true, lang: 'en', defaultLang: 'en', translations: {} as Record<string, TimelineText> })
+const form = reactive(blank())
+const newLang = ref('')
+const langError = ref('')
 const slugTouched = ref(false)
 const loadError = ref('')
 const notFound = ref(false)
@@ -33,7 +37,7 @@ watch(
     notFound.value = false
     editing.value = null
     if (!id) {
-      Object.assign(form, { title: '', description: '', slug: '', public: true })
+      Object.assign(form, blank())
       slugTouched.value = false
       return
     }
@@ -41,7 +45,7 @@ watch(
       const t = await api.timeline(id)
       timeline.value = t
       events.value = t.events
-      Object.assign(form, { title: t.title, description: t.description, slug: t.slug, public: t.public })
+      setForm(t)
     } catch (e) {
       if (errStatus(e) === 404) notFound.value = true
       else loadError.value = errMsg(e, 'This timeline could not be loaded.')
@@ -57,16 +61,44 @@ watch(
   },
 )
 
+// copies, so editing the form never changes the saved timeline
+function setForm(t: Timeline) {
+  const translations = Object.fromEntries(Object.entries(t.translations).map(([l, x]) => [l, { ...x }]))
+  Object.assign(form, { title: t.title, description: t.description, slug: t.slug, public: t.public, lang: t.lang, defaultLang: t.defaultLang, translations })
+}
+
+// the default follows the main language unless the creator picked a translation
+function setLang(l: string) {
+  if (form.defaultLang === form.lang) form.defaultLang = l
+  form.lang = l
+}
+
+function addLang() {
+  const l = newLang.value.trim().toLowerCase()
+  langError.value = ''
+  if (!new RegExp(`^${LANG_PATTERN}$`).test(l)) langError.value = 'Use a language code like de, fr or pt-br.'
+  else if (l === form.lang || form.translations[l]) langError.value = `${langName(l)} is already there.`
+  else {
+    form.translations[l] = { title: '', description: '' }
+    newLang.value = ''
+  }
+}
+
+function removeLang(l: string) {
+  delete form.translations[l]
+  if (form.defaultLang === l) form.defaultLang = form.lang
+}
+
 async function saveTimeline() {
   saveError.value = ''
   saved.value = false
   saving.value = true
-  const body = { title: form.title.trim(), description: form.description.trim(), slug: form.slug.trim(), public: form.public }
+  const body = { ...form, title: form.title.trim(), description: form.description.trim(), slug: form.slug.trim() }
   try {
     if (props.id) {
       const t = await api.updateTimeline(props.id, body)
       timeline.value = { ...timeline.value!, ...t }
-      Object.assign(form, { title: t.title, description: t.description, slug: t.slug, public: t.public })
+      setForm(t)
       saved.value = true
     } else {
       const t = await api.createTimeline({ ...body, slug: body.slug || undefined })
@@ -149,6 +181,49 @@ async function removeEvent(ev: TimelineEvent) {
         </label>
         <span id="tl-public-hint" class="hint">When off, only people who know the address can open it.</span>
       </div>
+      <div class="row2">
+        <div class="field">
+          <label for="tl-lang">Language of the texts</label>
+          <input id="tl-lang" :value="form.lang" type="text" @input="setLang(($event.target as HTMLInputElement).value)" required :pattern="LANG_PATTERN" maxlength="12" aria-describedby="tl-lang-hint" />
+          <span id="tl-lang-hint" class="hint">A language code: en, de, fr, pt-br.</span>
+        </div>
+        <div class="field">
+          <label for="tl-default">Default language</label>
+          <select id="tl-default" v-model="form.defaultLang" aria-describedby="tl-default-hint">
+            <option :value="form.lang">{{ langName(form.lang) }}</option>
+            <option v-for="(_, l) in form.translations" :key="l" :value="l">{{ langName(l) }}</option>
+          </select>
+          <span id="tl-default-hint" class="hint">Readers see their browser's language if the timeline has it. Otherwise they see this one.</span>
+        </div>
+      </div>
+
+      <fieldset class="langs">
+        <legend>Translations <span class="optional">(optional)</span></legend>
+        <p class="hint">Empty fields show the main text. Translate the events in each event's form after you save.</p>
+        <div v-for="(tr, l) in form.translations" :key="l" class="lang" role="group" :aria-label="langName(l)">
+          <div class="lang-head">
+            <strong>{{ langName(l) }}</strong>
+            <button type="button" class="btn" @click="removeLang(l)">Remove</button>
+          </div>
+          <div class="field">
+            <label :for="`tl-title-${l}`">Title</label>
+            <input :id="`tl-title-${l}`" v-model="tr.title" type="text" maxlength="200" :lang="l" />
+          </div>
+          <div class="field">
+            <label :for="`tl-desc-${l}`">Description</label>
+            <textarea :id="`tl-desc-${l}`" v-model="tr.description" rows="3" :lang="l"></textarea>
+          </div>
+        </div>
+        <div class="add-lang">
+          <div class="field">
+            <label for="tl-new-lang">Language code</label>
+            <input id="tl-new-lang" v-model="newLang" type="text" maxlength="12" placeholder="de" @keydown.enter.prevent="addLang" />
+          </div>
+          <button type="button" class="btn" @click="addLang">Add translation</button>
+        </div>
+        <p v-if="langError" class="error" role="alert">{{ langError }}</p>
+      </fieldset>
+
       <p v-if="saveError" class="error" role="alert">{{ saveError }}</p>
       <div class="buttons">
         <button type="submit" class="btn btn-primary" :disabled="saving">
@@ -166,7 +241,7 @@ async function removeEvent(ev: TimelineEvent) {
         </button>
       </div>
 
-      <EventForm v-if="editing === 'new'" :timeline-id="timeline.id" @saved="onSaved" @cancel="editing = null" />
+      <EventForm v-if="editing === 'new'" :timeline-id="timeline.id" :langs="Object.keys(timeline.translations)" @saved="onSaved" @cancel="editing = null" />
 
       <p v-if="eventError" class="error" role="alert">{{ eventError }}</p>
 
@@ -180,6 +255,7 @@ async function removeEvent(ev: TimelineEvent) {
             v-if="editing === ev.id"
             :timeline-id="timeline.id"
             :event="ev"
+            :langs="Object.keys(timeline.translations)"
             @saved="onSaved"
             @cancel="editing = null"
           />
@@ -206,6 +282,49 @@ async function removeEvent(ev: TimelineEvent) {
 </template>
 
 <style scoped>
+.row2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem;
+}
+.langs {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 1rem 0 0;
+  border: 0;
+  border-top: 1px solid var(--rule);
+}
+.langs > .hint {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+.langs legend {
+  padding: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.optional {
+  font-weight: 400;
+  color: var(--muted);
+}
+.lang {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+}
+.lang-head,
+.add-lang {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.add-lang {
+  justify-content: start;
+}
 .field .check {
   display: flex;
   align-items: center;

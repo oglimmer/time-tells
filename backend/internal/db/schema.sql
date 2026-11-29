@@ -45,6 +45,15 @@ ALTER TABLE timelines ADD COLUMN IF NOT EXISTS owner_name text NOT NULL DEFAULT 
 -- false: stored before uploads were re-encoded (EXIF/GPS kept, full size); Store.CleanOld fixes these once
 ALTER TABLE images ADD COLUMN IF NOT EXISTS clean boolean NOT NULL DEFAULT false;
 
+-- languages: lang is the language of the main texts; translations hold the same texts in other languages.
+-- default_lang ('' = lang) is shown when the reader's browser asks for none of the timeline's languages.
+ALTER TABLE timelines ADD COLUMN IF NOT EXISTS lang text NOT NULL DEFAULT 'en';
+ALTER TABLE timelines ADD COLUMN IF NOT EXISTS default_lang text NOT NULL DEFAULT '';
+-- {lang: {title, description}}
+ALTER TABLE timelines ADD COLUMN IF NOT EXISTS translations jsonb NOT NULL DEFAULT '{}';
+-- {lang: {title, body, story}}; empty fields fall back to the main text
+ALTER TABLE events ADD COLUMN IF NOT EXISTS translations jsonb NOT NULL DEFAULT '{}';
+
 CREATE INDEX IF NOT EXISTS events_timeline_idx ON events (timeline_id, event_date, created_at);
 CREATE INDEX IF NOT EXISTS timelines_owner_idx ON timelines (owner_sub);
 

@@ -39,7 +39,8 @@ A timeline has a title, a description and a slug; it holds dated events. Each ev
 Timeline descriptions, event summaries and story text are Markdown (headings, emphasis, lists, links). No raw HTML and no Markdown images: images only via image_id from the upload tools.
 Dates are YYYY-MM-DD plus a date_precision of year, month or day (for a year-only date use e.g. 1969-01-01 with precision year).
 Typical flow: create_timeline -> add_event for each event -> share the public_url returned. To use an image, first call upload_image_from_url or upload_image and pass the returned image_id.
-Use list_timelines / get_timeline to find ids before updating or deleting.`
+Use list_timelines / get_timeline to find ids before updating or deleting.
+Languages: lang is the language of the main texts (default en). A timeline can hold translations in other languages: set them on the timeline first (translations on create_timeline / update_timeline), then per event (translations on add_event / update_event: title, summary, story). Readers see the language their browser asks for when the timeline has it, otherwise default_lang (the main language or one of the translations). Empty translated fields fall back to the main text.`
 
 type ctxKey struct{}
 
@@ -86,13 +87,16 @@ func New(d Deps) http.Handler {
 // --- tool I/O types ---
 
 type TimelineOut struct {
-	ID          string    `json:"id"`
-	Slug        string    `json:"slug"`
-	Title       string    `json:"title"`
-	Description string    `json:"description"`
-	Public      bool      `json:"public"`
-	UpdatedAt   time.Time `json:"updated_at"`
-	PublicURL   string    `json:"public_url"`
+	ID           string                           `json:"id"`
+	Slug         string                           `json:"slug"`
+	Title        string                           `json:"title"`
+	Description  string                           `json:"description"`
+	Public       bool                             `json:"public"`
+	Lang         string                           `json:"lang"`
+	DefaultLang  string                           `json:"default_lang"`
+	Translations map[string]timeline.TimelineText `json:"translations"`
+	UpdatedAt    time.Time                        `json:"updated_at"`
+	PublicURL    string                           `json:"public_url"`
 }
 
 type TimelineSummaryOut struct {
@@ -109,17 +113,30 @@ type StoryBlockOut struct {
 }
 
 type EventOut struct {
-	ID            string             `json:"id"`
-	TimelineID    string             `json:"timeline_id"`
-	Title         string             `json:"title"`
-	Date          string             `json:"date"`
-	DatePrecision string             `json:"date_precision"`
-	Summary       string             `json:"summary"`
-	ImageID       string             `json:"image_id,omitempty"`
-	ImageURL      string             `json:"image_url,omitempty"`
-	Story         []StoryBlockOut    `json:"story"`
-	StoryURL      string             `json:"story_url,omitempty"`
-	Licenses      []timeline.License `json:"licenses"`
+	ID            string                  `json:"id"`
+	TimelineID    string                  `json:"timeline_id"`
+	Title         string                  `json:"title"`
+	Date          string                  `json:"date"`
+	DatePrecision string                  `json:"date_precision"`
+	Summary       string                  `json:"summary"`
+	ImageID       string                  `json:"image_id,omitempty"`
+	ImageURL      string                  `json:"image_url,omitempty"`
+	Story         []StoryBlockOut         `json:"story"`
+	StoryURL      string                  `json:"story_url,omitempty"`
+	Licenses      []timeline.License      `json:"licenses"`
+	Translations  map[string]EventTextOut `json:"translations"`
+}
+
+type EventTextOut struct {
+	Title   string          `json:"title,omitempty"`
+	Summary string          `json:"summary,omitempty"`
+	Story   []StoryBlockOut `json:"story,omitempty"`
+}
+
+type EventTextIn struct {
+	Title   string         `json:"title,omitempty" jsonschema:"title in this language; empty shows the main title"`
+	Summary string         `json:"summary,omitempty" jsonschema:"Markdown summary in this language; empty shows the main summary"`
+	Story   []StoryBlockIn `json:"story,omitempty" jsonschema:"full story in this language as ordered blocks; empty shows the main story"`
 }
 
 type TimelineDetailOut struct {
@@ -144,38 +161,48 @@ type timelineIDIn struct {
 	TimelineID string `json:"timeline_id" jsonschema:"timeline id (UUID) from list_timelines"`
 }
 type createTimelineIn struct {
-	Title       string `json:"title" jsonschema:"timeline title"`
-	Description string `json:"description,omitempty" jsonschema:"Markdown introduction shown above the events"`
-	Slug        string `json:"slug,omitempty" jsonschema:"URL slug (a-z, 0-9, single dashes); derived from the title when omitted"`
-	Public      *bool  `json:"public,omitempty" jsonschema:"list on the public home page (default true); false hides it but the URL still works"`
+	Title        string                           `json:"title" jsonschema:"timeline title"`
+	Description  string                           `json:"description,omitempty" jsonschema:"Markdown introduction shown above the events"`
+	Slug         string                           `json:"slug,omitempty" jsonschema:"URL slug (a-z, 0-9, single dashes); derived from the title when omitted"`
+	Public       *bool                            `json:"public,omitempty" jsonschema:"list on the public home page (default true); false hides it but the URL still works"`
+	Lang         string                           `json:"lang,omitempty" jsonschema:"language code of the main texts, default en"`
+	DefaultLang  string                           `json:"default_lang,omitempty" jsonschema:"defaults to lang; otherwise one of the translations"`
+	Translations map[string]timeline.TimelineText `json:"translations,omitempty" jsonschema:"title and description in other languages, keyed by language code"`
 }
 type updateTimelineIn struct {
-	TimelineID  string  `json:"timeline_id" jsonschema:"timeline id (UUID)"`
-	Title       *string `json:"title,omitempty" jsonschema:"new title; omit to keep"`
-	Description *string `json:"description,omitempty" jsonschema:"new Markdown description; omit to keep"`
-	Slug        *string `json:"slug,omitempty" jsonschema:"new slug; omit to keep (changing it changes the public URL)"`
-	Public      *bool   `json:"public,omitempty" jsonschema:"list on the public home page; omit to keep"`
+	TimelineID   string                           `json:"timeline_id" jsonschema:"timeline id (UUID)"`
+	Title        *string                          `json:"title,omitempty" jsonschema:"new title; omit to keep"`
+	Description  *string                          `json:"description,omitempty" jsonschema:"new Markdown description; omit to keep"`
+	Slug         *string                          `json:"slug,omitempty" jsonschema:"new slug; omit to keep (changing it changes the public URL)"`
+	Public       *bool                            `json:"public,omitempty" jsonschema:"list on the public home page; omit to keep"`
+	Lang         *string                          `json:"lang,omitempty" jsonschema:"new language code of the main texts; omit to keep"`
+	DefaultLang  *string                          `json:"default_lang,omitempty" jsonschema:"new default language; omit to keep"`
+	Translations map[string]timeline.TimelineText `json:"translations,omitempty" jsonschema:"sets these languages (title and description each), others are kept"`
+	RemoveLangs  []string                         `json:"remove_translations,omitempty" jsonschema:"language codes whose translations are removed"`
 }
 type addEventIn struct {
-	TimelineID    string             `json:"timeline_id" jsonschema:"timeline id (UUID)"`
-	Title         string             `json:"title" jsonschema:"event title"`
-	Date          string             `json:"date" jsonschema:"YYYY-MM-DD"`
-	DatePrecision string             `json:"date_precision,omitempty" jsonschema:"year, month or day (default day)"`
-	Summary       string             `json:"summary,omitempty" jsonschema:"short Markdown summary shown on the timeline"`
-	ImageID       string             `json:"image_id,omitempty" jsonschema:"summary image, image_id from an upload tool"`
-	Story         []StoryBlockIn     `json:"story,omitempty" jsonschema:"optional full story as ordered blocks; max 50 blocks"`
-	Licenses      []timeline.License `json:"licenses,omitempty" jsonschema:"optional license references for the event's text and images; max 20"`
+	TimelineID    string                 `json:"timeline_id" jsonschema:"timeline id (UUID)"`
+	Title         string                 `json:"title" jsonschema:"event title"`
+	Date          string                 `json:"date" jsonschema:"YYYY-MM-DD"`
+	DatePrecision string                 `json:"date_precision,omitempty" jsonschema:"year, month or day (default day)"`
+	Summary       string                 `json:"summary,omitempty" jsonschema:"short Markdown summary shown on the timeline"`
+	ImageID       string                 `json:"image_id,omitempty" jsonschema:"summary image, image_id from an upload tool"`
+	Story         []StoryBlockIn         `json:"story,omitempty" jsonschema:"optional full story as ordered blocks; max 50 blocks"`
+	Licenses      []timeline.License     `json:"licenses,omitempty" jsonschema:"optional license references for the event's text and images; max 20"`
+	Translations  map[string]EventTextIn `json:"translations,omitempty" jsonschema:"optional texts in other languages, keyed by language code (the timeline must have that translation)"`
 }
 type updateEventIn struct {
-	EventID       string             `json:"event_id" jsonschema:"event id (UUID) from get_timeline"`
-	Title         *string            `json:"title,omitempty" jsonschema:"new title; omit to keep"`
-	Date          *string            `json:"date,omitempty" jsonschema:"new date YYYY-MM-DD; omit to keep"`
-	DatePrecision *string            `json:"date_precision,omitempty" jsonschema:"year, month or day; omit to keep"`
-	Summary       *string            `json:"summary,omitempty" jsonschema:"new Markdown summary; omit to keep"`
-	ImageID       *string            `json:"image_id,omitempty" jsonschema:"new summary image_id; omit to keep"`
-	RemoveImage   bool               `json:"remove_image,omitempty" jsonschema:"true removes the summary image"`
-	Story         []StoryBlockIn     `json:"story,omitempty" jsonschema:"when given, replaces the whole story (pass [] to remove it); omit to keep"`
-	Licenses      []timeline.License `json:"licenses,omitempty" jsonschema:"when given, replaces all license references (pass [] to remove them); omit to keep"`
+	EventID       string                 `json:"event_id" jsonschema:"event id (UUID) from get_timeline"`
+	Title         *string                `json:"title,omitempty" jsonschema:"new title; omit to keep"`
+	Date          *string                `json:"date,omitempty" jsonschema:"new date YYYY-MM-DD; omit to keep"`
+	DatePrecision *string                `json:"date_precision,omitempty" jsonschema:"year, month or day; omit to keep"`
+	Summary       *string                `json:"summary,omitempty" jsonschema:"new Markdown summary; omit to keep"`
+	ImageID       *string                `json:"image_id,omitempty" jsonschema:"new summary image_id; omit to keep"`
+	RemoveImage   bool                   `json:"remove_image,omitempty" jsonschema:"true removes the summary image"`
+	Story         []StoryBlockIn         `json:"story,omitempty" jsonschema:"when given, replaces the whole story (pass [] to remove it); omit to keep"`
+	Licenses      []timeline.License     `json:"licenses,omitempty" jsonschema:"when given, replaces all license references (pass [] to remove them); omit to keep"`
+	Translations  map[string]EventTextIn `json:"translations,omitempty" jsonschema:"sets these languages (each replaced as a whole), others are kept"`
+	RemoveLangs   []string               `json:"remove_translations,omitempty" jsonschema:"language codes whose translations are removed"`
 }
 type eventIDIn struct {
 	EventID string `json:"event_id" jsonschema:"event id (UUID)"`
@@ -237,7 +264,8 @@ func (d Deps) server(owner, ownerName string, cache *sdk.SchemaCache) *sdk.Serve
 	sdk.AddTool(s, &sdk.Tool{Name: "create_timeline", Annotations: additive,
 		Description: "Create a new timeline (listed on the home page unless public is false; always reachable by its URL). Returns its id and public_url; then add events with add_event."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in createTimelineIn) (*sdk.CallToolResult, TimelineOut, error) {
-			t, err := st.Create(ctx, owner, ownerName, timeline.TimelineInput{Title: in.Title, Description: in.Description, Slug: in.Slug, Public: in.Public})
+			t, err := st.Create(ctx, owner, ownerName, timeline.TimelineInput{Title: in.Title, Description: in.Description, Slug: in.Slug, Public: in.Public,
+				Lang: in.Lang, DefaultLang: in.DefaultLang, Translations: in.Translations})
 			if err != nil {
 				return nil, TimelineOut{}, toolErr("create_timeline", err, "timeline")
 			}
@@ -246,16 +274,19 @@ func (d Deps) server(owner, ownerName string, cache *sdk.SchemaCache) *sdk.Serve
 		})
 
 	sdk.AddTool(s, &sdk.Tool{Name: "update_timeline", Annotations: update,
-		Description: "Change a timeline's title, description and/or slug. Only the fields you pass change; omitted fields keep their value."},
+		Description: "Change a timeline's title, description, slug, languages and/or translations. Only the fields you pass change; omitted fields keep their value."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in updateTimelineIn) (*sdk.CallToolResult, TimelineOut, error) {
 			cur, err := st.GetOwned(ctx, owner, strings.TrimSpace(in.TimelineID))
 			if err != nil {
 				return nil, TimelineOut{}, toolErr("update_timeline", err, "timeline")
 			}
-			ti := timeline.TimelineInput{Title: cur.Title, Description: cur.Description, Slug: cur.Slug, Public: in.Public}
+			ti := timeline.TimelineInput{Title: cur.Title, Description: cur.Description, Slug: cur.Slug, Public: in.Public,
+				Lang: cur.Lang, DefaultLang: cur.DefaultLang, Translations: merge(cur.Translations, in.Translations, in.RemoveLangs)}
 			set(&ti.Title, in.Title)
 			set(&ti.Description, in.Description)
 			set(&ti.Slug, in.Slug)
+			set(&ti.Lang, in.Lang)
+			set(&ti.DefaultLang, in.DefaultLang)
 			t, err := st.Update(ctx, owner, ownerName, cur.ID, ti)
 			if err != nil {
 				return nil, TimelineOut{}, toolErr("update_timeline", err, "timeline")
@@ -277,7 +308,7 @@ func (d Deps) server(owner, ownerName string, cache *sdk.SchemaCache) *sdk.Serve
 		Description: "Add an event to a timeline. Events are ordered by date automatically. summary is a short Markdown text; story is the optional longer article (" + storyDesc + "). Images must be uploaded first."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in addEventIn) (*sdk.CallToolResult, EventOut, error) {
 			ei := timeline.EventInput{Title: in.Title, EventDate: strings.TrimSpace(in.Date), DatePrecision: in.DatePrecision,
-				Body: in.Summary, Story: storyIn(in.Story), Licenses: in.Licenses}
+				Body: in.Summary, Story: storyIn(in.Story), Licenses: in.Licenses, Translations: eventTextsIn(in.Translations)}
 			if ei.DatePrecision == "" {
 				ei.DatePrecision = "day"
 			}
@@ -303,7 +334,8 @@ func (d Deps) server(owner, ownerName string, cache *sdk.SchemaCache) *sdk.Serve
 				return nil, EventOut{}, toolErr("update_event", err, "event")
 			}
 			ei := timeline.EventInput{Title: cur.Title, EventDate: cur.EventDate, DatePrecision: cur.DatePrecision,
-				Body: cur.Body, ImageID: cur.ImageID, Story: cur.Story, Licenses: cur.Licenses}
+				Body: cur.Body, ImageID: cur.ImageID, Story: cur.Story, Licenses: cur.Licenses,
+				Translations: merge(cur.Translations, eventTextsIn(in.Translations), in.RemoveLangs)}
 			set(&ei.Title, in.Title)
 			set(&ei.EventDate, in.Date)
 			set(&ei.DatePrecision, in.DatePrecision)
@@ -377,6 +409,29 @@ func set(dst *string, v *string) {
 	}
 }
 
+// merge sets the languages in add on a copy of cur, then drops those in remove.
+func merge[T any](cur, add map[string]T, remove []string) map[string]T {
+	out := map[string]T{}
+	for l, t := range cur {
+		out[l] = t
+	}
+	for l, t := range add {
+		out[strings.ToLower(strings.TrimSpace(l))] = t
+	}
+	for _, l := range remove {
+		delete(out, strings.ToLower(strings.TrimSpace(l)))
+	}
+	return out
+}
+
+func eventTextsIn(in map[string]EventTextIn) map[string]timeline.EventText {
+	out := map[string]timeline.EventText{}
+	for l, t := range in {
+		out[l] = timeline.EventText{Title: t.Title, Body: t.Summary, Story: storyIn(t.Story)}
+	}
+	return out
+}
+
 func result[T any](summary string, out T) (*sdk.CallToolResult, T, error) {
 	b, _ := json.Marshal(out)
 	return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: summary}, &sdk.TextContent{Text: string(b)}}}, out, nil
@@ -435,6 +490,7 @@ func (d Deps) imageURL(id string) string { return d.AppURL + "/api/images/" + id
 
 func (d Deps) timeline(t timeline.Timeline) TimelineOut {
 	return TimelineOut{ID: t.ID, Slug: t.Slug, Title: t.Title, Description: t.Description, Public: t.Public, UpdatedAt: t.UpdatedAt,
+		Lang: t.Lang, DefaultLang: t.DefaultLang, Translations: t.Translations,
 		PublicURL: d.AppURL + "/t/" + t.Slug}
 }
 
@@ -456,11 +512,22 @@ func (d Deps) eventWithSlug(ctx context.Context, owner string, e timeline.Event)
 
 func (d Deps) event(publicURL string, e timeline.Event) EventOut {
 	out := EventOut{ID: e.ID, TimelineID: e.TimelineID, Title: e.Title, Date: e.EventDate, DatePrecision: e.DatePrecision,
-		Summary: e.Body, Story: []StoryBlockOut{}, Licenses: e.Licenses}
+		Summary: e.Body, Story: d.story(e.Story), Licenses: e.Licenses, Translations: map[string]EventTextOut{}}
 	if e.ImageID != nil {
 		out.ImageID, out.ImageURL = *e.ImageID, d.imageURL(*e.ImageID)
 	}
-	for _, b := range e.Story {
+	for l, t := range e.Translations {
+		out.Translations[l] = EventTextOut{Title: t.Title, Summary: t.Body, Story: d.story(t.Story)}
+	}
+	if len(e.Story) > 0 {
+		out.StoryURL = publicURL + "/e/" + e.ID
+	}
+	return out
+}
+
+func (d Deps) story(in []timeline.StoryBlock) []StoryBlockOut {
+	out := []StoryBlockOut{}
+	for _, b := range in {
 		sb := StoryBlockOut{Type: b.Type}
 		if b.Text != nil {
 			sb.Text = *b.Text
@@ -471,10 +538,7 @@ func (d Deps) event(publicURL string, e timeline.Event) EventOut {
 		if b.Caption != nil {
 			sb.Caption = *b.Caption
 		}
-		out.Story = append(out.Story, sb)
-	}
-	if len(e.Story) > 0 {
-		out.StoryURL = publicURL + "/e/" + e.ID
+		out = append(out, sb)
 	}
 	return out
 }

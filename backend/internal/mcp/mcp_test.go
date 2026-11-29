@@ -246,3 +246,10 @@ func TestFlow(t *testing.T) {
 	call(t, cs, "delete_timeline", map[string]any{"timeline_id": tlID}, false)
 	call(t, cs, "get_timeline", map[string]any{"timeline_id": tlID}, true)
 }
+
+func TestMergeTranslations(t *testing.T) {
+	got := merge(map[string]int{"de": 1, "fr": 2}, map[string]int{" IT ": 3, "de": 4}, []string{"FR"})
+	if len(got) != 2 || got["de"] != 4 || got["it"] != 3 {
+		t.Errorf("merge = %v, want de:4 it:3", got)
+	}
+}

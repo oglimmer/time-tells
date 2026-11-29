@@ -59,7 +59,7 @@ onBeforeUnmount(() => {
         <span class="context">{{ timeline.title }}</span>
       </nav>
 
-      <main>
+      <main :lang="timeline.lang">
         <article>
           <header class="head">
             <time class="when" :datetime="event.eventDate">{{

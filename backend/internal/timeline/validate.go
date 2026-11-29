@@ -22,6 +22,7 @@ func (e InvalidError) Error() string { return string(e) }
 var (
 	slugRe    = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 	nonSlugRe = regexp.MustCompile(`[^a-z0-9]+`)
+	langRe    = regexp.MustCompile(`^[a-z]{2,3}(-[a-z0-9]{2,8})?$`)
 	uuidRe    = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 )
 
@@ -34,7 +35,69 @@ type TimelineInput struct {
 	Title       string `json:"title"`
 	Description string `json:"description"`
 	Slug        string `json:"slug"`
-	Public      *bool  `json:"public"` // nil: true on create, unchanged on update
+	Public      *bool  `json:"public"`      // nil: true on create, unchanged on update
+	Lang        string `json:"lang"`        // "" = en
+	DefaultLang string `json:"defaultLang"` // "" = Lang
+	// Translations: the title and description in other languages, keyed by language code.
+	Translations map[string]TimelineText `json:"translations"`
+}
+
+// TimelineText is a timeline's title and description in one language; empty fields fall back to the main text.
+type TimelineText struct {
+	Title       string `json:"title" jsonschema:"title in this language"`
+	Description string `json:"description" jsonschema:"Markdown description in this language"`
+}
+
+// EventText is an event's texts in one language; empty fields fall back to the main text.
+type EventText struct {
+	Title string       `json:"title"`
+	Body  string       `json:"body"`
+	Story []StoryBlock `json:"story"`
+}
+
+const maxLangs = 20
+
+// normLang lowercases and checks a language code: en, de, pt-br, zh-hant.
+func normLang(l string) (string, error) {
+	l = strings.ToLower(strings.TrimSpace(l))
+	if !langRe.MatchString(l) {
+		return "", InvalidError("language must be a code like en, de or pt-br")
+	}
+	return l, nil
+}
+
+func (in *TimelineInput) normLangs() error {
+	if in.Lang == "" {
+		in.Lang = "en"
+	}
+	var err error
+	if in.Lang, err = normLang(in.Lang); err != nil {
+		return err
+	}
+	if len(in.Translations) > maxLangs {
+		return InvalidError("a timeline can have at most 20 translations")
+	}
+	out := map[string]TimelineText{}
+	for l, t := range in.Translations {
+		if l, err = normLang(l); err != nil {
+			return err
+		}
+		if l == in.Lang {
+			return InvalidError("a translation can not use the main language " + l)
+		}
+		out[l] = TimelineText{Title: strings.TrimSpace(t.Title), Description: strings.TrimSpace(t.Description)}
+	}
+	in.Translations = out
+	if in.DefaultLang == "" {
+		in.DefaultLang = in.Lang
+	}
+	if in.DefaultLang, err = normLang(in.DefaultLang); err != nil {
+		return err
+	}
+	if _, ok := out[in.DefaultLang]; !ok && in.DefaultLang != in.Lang {
+		return InvalidError("the default language must be the main language or one of the translations")
+	}
+	return nil
 }
 
 func (in *TimelineInput) normalize() error {
@@ -49,7 +112,7 @@ func (in *TimelineInput) normalize() error {
 	if !slugRe.MatchString(in.Slug) {
 		return InvalidError("slug may only contain a-z, 0-9 and single dashes between words")
 	}
-	return nil
+	return in.normLangs()
 }
 
 type EventInput struct {
@@ -60,6 +123,8 @@ type EventInput struct {
 	ImageID       *string      `json:"imageId"`
 	Story         []StoryBlock `json:"story"`
 	Licenses      []License    `json:"licenses"`
+	// Translations: title, summary and story in other languages, keyed by language code.
+	Translations map[string]EventText `json:"translations"`
 }
 
 // License credits the event's text or images; text and url are both optional, but not both empty.
@@ -163,9 +228,15 @@ func (in *EventInput) imageIDs() []string {
 	if in.ImageID != nil {
 		ids = append(ids, *in.ImageID)
 	}
-	for _, b := range in.Story {
-		if b.ImageID != nil {
-			ids = append(ids, *b.ImageID)
+	stories := [][]StoryBlock{in.Story}
+	for _, t := range in.Translations {
+		stories = append(stories, t.Story)
+	}
+	for _, story := range stories {
+		for _, b := range story {
+			if b.ImageID != nil {
+				ids = append(ids, *b.ImageID)
+			}
 		}
 	}
 	return ids
@@ -200,6 +271,23 @@ func (in *EventInput) normalize() error {
 		return err
 	}
 	in.Licenses = licenses
+	if len(in.Translations) > maxLangs {
+		return InvalidError("an event can have at most 20 translations")
+	}
+	out := map[string]EventText{}
+	for l, t := range in.Translations {
+		if l, err = normLang(l); err != nil {
+			return err
+		}
+		t.Title, t.Body = strings.TrimSpace(t.Title), strings.TrimSpace(t.Body)
+		if t.Story, err = normalizeStory(t.Story); err != nil {
+			return err
+		}
+		if t.Title != "" || t.Body != "" || len(t.Story) > 0 { // an empty translation is just not there
+			out[l] = t
+		}
+	}
+	in.Translations = out
 	return nil
 }
 
