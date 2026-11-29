@@ -4,6 +4,7 @@ import { api, errMsg } from '../api'
 import type { Timeline } from '../types'
 import { renderMarkdown } from '../lib/markdown'
 import { localizeTimeline } from '../lib/lang'
+import LangSwitch from '../components/LangSwitch.vue'
 import { formatYear, yearTicks } from '../lib/format'
 
 const timelines = ref<Timeline[] | null>(null)
@@ -73,6 +74,7 @@ onMounted(async () => {
 
 <template>
   <div class="page">
+    <LangSwitch v-if="timelines" :timelines="timelines" class="lang" />
     <header class="masthead">
       <h1 class="wordmark">Time Tells</h1>
       <p class="tagline">Stories told in the order they happened.</p>
@@ -155,6 +157,13 @@ onMounted(async () => {
   margin: 0 auto;
   width: 100%;
   padding: clamp(3rem, 10vw, 7rem) 1.25rem 4rem;
+  position: relative;
+}
+/* top right, where the timeline pages have it */
+.lang {
+  position: absolute;
+  top: 1rem;
+  right: 1.25rem;
 }
 
 /* Masthead: the wordmark is the one big gesture; everything else stays quiet. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chooseLang, localize, pickLang, shownLang } from './lang'
+import { ALL, allLangs, chooseLang, commonLang, localize, pickLang, shownLang } from './lang'
 import type { TimelineDetail } from '../types'
 
 const t: TimelineDetail = {
@@ -40,5 +40,15 @@ describe('shownLang', () => {
     expect(shownLang(t)).toBe('pt-br')
     chooseLang('1', 'fr') // no such translation (any more): back to the browser match or default
     expect(shownLang(t)).toBe(pickLang(t))
+  })
+})
+
+describe('pick for all timelines', () => {
+  it('lists every language and wins over the browser, but not over a missing translation', () => {
+    const other = { ...t, id: '2', lang: 'fr', defaultLang: 'fr', translations: {} }
+    expect(allLangs([t, other])).toEqual(['en', 'de', 'pt-br', 'fr'])
+    chooseLang('1', 'en')
+    chooseLang(ALL, 'de')
+    expect([shownLang(t), shownLang(other), commonLang([t, other])]).toEqual(['de', 'fr', 'de'])
   })
 })

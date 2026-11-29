@@ -86,7 +86,7 @@ onBeforeUnmount(() => {
   <div class="page">
     <nav class="top">
       <RouterLink to="/">All timelines</RouterLink>
-      <LangSwitch v-if="raw" :timeline="raw" />
+      <LangSwitch v-if="raw" :timelines="[raw]" />
     </nav>
 
     <main v-if="notFound" class="state">

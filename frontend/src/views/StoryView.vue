@@ -63,7 +63,7 @@ onBeforeUnmount(() => {
       <nav class="top">
         <RouterLink :to="back">Back to timeline</RouterLink>
         <span class="context">{{ timeline.title }}</span>
-        <LangSwitch v-if="raw" :timeline="raw" />
+        <LangSwitch v-if="raw" :timelines="[raw]" />
       </nav>
 
       <main :lang="timeline.lang">

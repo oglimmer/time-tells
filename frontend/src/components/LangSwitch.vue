@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
-import { chooseLang, nativeName, shownLang } from '../lib/lang'
+import { ALL, allLangs, chooseLang, commonLang, nativeName, shownLang } from '../lib/lang'
 import type { Timeline } from '../types'
 
-// the raw timeline (not localized), so lang is still its main language
-const props = defineProps<{ timeline: Timeline }>()
-const langs = computed(() => [props.timeline.lang, ...Object.keys(props.timeline.translations)])
-const current = computed(() => shownLang(props.timeline))
+// raw timelines (not localized), so lang is still each main language; one = pick for it, more = pick for all
+const props = defineProps<{ timelines: Timeline[] }>()
+const one = computed(() => (props.timelines.length === 1 ? props.timelines[0] : null))
+const langs = computed(() => allLangs(props.timelines))
+const current = computed(() => (one.value ? shownLang(one.value) : commonLang(props.timelines)))
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
 const id = useId()
@@ -35,7 +36,7 @@ function close() {
 }
 
 function pick(l: string) {
-  chooseLang(props.timeline.id, l)
+  chooseLang(one.value?.id ?? ALL, l)
   close()
 }
 </script>

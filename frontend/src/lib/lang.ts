@@ -3,18 +3,27 @@ import type { Timeline, TimelineDetail } from '../types'
 
 export const LANG_PATTERN = '[a-z]{2,3}(-[a-z0-9]{2,8})?' // same as the server
 
-/** The first browser language the timeline has (same tag, then same base language), else its default. */
-export function pickLang(t: Timeline, wanted: readonly string[] = navigator.languages ?? []): string {
-  const have = [t.lang, ...Object.keys(t.translations)]
+// first wanted language in have: same tag, then same base language
+function match(have: string[], wanted: readonly string[]): string | undefined {
   for (const w of wanted.map((l) => l.toLowerCase())) {
     const hit = have.find((l) => l === w) ?? have.find((l) => l.split('-')[0] === w.split('-')[0])
     if (hit) return hit
   }
-  return t.defaultLang
+}
+
+const langsOf = (t: Timeline) => [t.lang, ...Object.keys(t.translations)]
+
+/** The reader's pick for all timelines, then the browser languages. */
+const wanted = (): string[] => [...(chosen.value[ALL] ? [chosen.value[ALL]] : []), ...(navigator.languages ?? [])]
+
+/** The first wanted language the timeline has, else its default. */
+export function pickLang(t: Timeline, want: readonly string[] = wanted()): string {
+  return match(langsOf(t), want) ?? t.defaultLang
 }
 
 // The reader's explicit pick per timeline id; per-browser convenience, so storage may fail or be empty.
 const KEY = 'tt-lang'
+export const ALL = '*' // key of the pick made for all timelines on the home page; ids are uuids, so no clash
 function loadChosen(): Record<string, string> {
   try {
     return JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {}
@@ -24,8 +33,9 @@ function loadChosen(): Record<string, string> {
 }
 const chosen = ref(loadChosen())
 
+/** Pick for one timeline, or with ALL for every timeline (this drops the single picks). */
 export function chooseLang(timelineId: string, lang: string) {
-  chosen.value = { ...chosen.value, [timelineId]: lang }
+  chosen.value = timelineId === ALL ? { [ALL]: lang } : { ...chosen.value, [timelineId]: lang }
   try {
     localStorage.setItem(KEY, JSON.stringify(chosen.value))
   } catch {
@@ -37,6 +47,15 @@ export function chooseLang(timelineId: string, lang: string) {
 export function shownLang(t: Timeline): string {
   const c = chosen.value[t.id]
   return c && (c === t.lang || c in t.translations) ? c : pickLang(t)
+}
+
+/** Every language of these timelines, the main language of each first. */
+export const allLangs = (ts: Timeline[]) => [...new Set(ts.flatMap(langsOf))]
+
+/** The language the home page shows most: the pick for all, else the first browser match. */
+export function commonLang(ts: Timeline[]): string {
+  const have = allLangs(ts)
+  return match(have, wanted()) ?? have[0] ?? ''
 }
 
 /** The timeline's texts in lang; lang is then the shown language. */
