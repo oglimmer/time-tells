@@ -107,3 +107,25 @@ func TestStoryNormalize(t *testing.T) {
 		t.Errorf("limits exactly: %v", err)
 	}
 }
+
+func TestLicensesNormalize(t *testing.T) {
+	got, err := normalizeLicenses([]License{
+		{Type: "image", Text: " CC BY 4.0 ", URL: " https://creativecommons.org/licenses/by/4.0/ "},
+		{Type: "text", Text: "  "}, // empty: dropped
+		{Type: "text", URL: "http://example.com"},
+	})
+	if err != nil || len(got) != 2 || got[0].Text != "CC BY 4.0" || got[0].URL != "https://creativecommons.org/licenses/by/4.0/" {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	var inv InvalidError
+	for _, bad := range []License{
+		{Type: "audio", Text: "x"},
+		{Type: "text", URL: "javascript:alert(1)"},
+		{Type: "text", URL: "example.com"},
+		{Type: "text", Text: strings.Repeat("x", 301)},
+	} {
+		if _, err := normalizeLicenses([]License{bad}); !errors.As(err, &inv) {
+			t.Errorf("%+v: want InvalidError, got %v", bad, err)
+		}
+	}
+}

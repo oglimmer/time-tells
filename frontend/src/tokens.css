@@ -169,6 +169,7 @@ img {
 }
 input[type='text'],
 input[type='search'],
+input[type='url'],
 input[type='date'],
 select,
 textarea {
@@ -192,6 +193,7 @@ textarea:focus-visible {
 }
 /* appearance: none drops the native arrow; draw a small chevron in the token color */
 input[type='search'],
+input[type='url'],
 select {
   -webkit-appearance: none;
   appearance: none;

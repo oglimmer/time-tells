@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LicenseList from '../components/LicenseList.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { errMsg, errStatus, imageUrl } from '../api'
 import { formatEventDate } from '../lib/format'
@@ -81,6 +82,8 @@ onBeforeUnmount(() => {
               </figure>
             </template>
           </div>
+
+          <LicenseList v-if="event.licenses?.length" class="credits" :licenses="event.licenses" />
         </article>
 
         <p class="bottom"><RouterLink :to="back">Back to timeline</RouterLink></p>
@@ -113,6 +116,7 @@ onBeforeUnmount(() => {
 .top,
 .head,
 .story > .para,
+.credits,
 .bottom {
   max-width: var(--text);
   margin-inline: auto;

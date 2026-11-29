@@ -2,6 +2,7 @@ package timeline
 
 import (
 	"errors"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -58,6 +59,14 @@ type EventInput struct {
 	Body          string       `json:"body"`
 	ImageID       *string      `json:"imageId"`
 	Story         []StoryBlock `json:"story"`
+	Licenses      []License    `json:"licenses"`
+}
+
+// License credits the event's text or images; text and url are both optional, but not both empty.
+type License struct {
+	Type string `json:"type" jsonschema:"text or image: what the reference covers"`
+	Text string `json:"text,omitempty" jsonschema:"optional license or credit text, e.g. CC BY-SA 4.0, Wikimedia Commons (max 300 chars)"`
+	URL  string `json:"url,omitempty" jsonschema:"optional http(s) link to the license or source"`
 }
 
 // StoryBlock is one paragraph or image of an event's full story.
@@ -114,6 +123,40 @@ func normalizeStory(in []StoryBlock) ([]StoryBlock, error) {
 	return out, nil
 }
 
+const (
+	maxLicenses    = 20
+	maxLicenseText = 300
+	maxLicenseURL  = 2000
+)
+
+func normalizeLicenses(in []License) ([]License, error) {
+	if len(in) > maxLicenses {
+		return nil, InvalidError("an event can have at most 20 license references")
+	}
+	out := []License{}
+	for _, l := range in {
+		if l.Type != "text" && l.Type != "image" {
+			return nil, InvalidError("license type must be text or image")
+		}
+		l.Text, l.URL = strings.TrimSpace(l.Text), strings.TrimSpace(l.URL)
+		if l.Text == "" && l.URL == "" {
+			continue
+		}
+		if utf8.RuneCountInString(l.Text) > maxLicenseText {
+			return nil, InvalidError("a license text can have at most 300 characters")
+		}
+		if l.URL != "" {
+			// the URL becomes a link href, so only http(s) may pass (no javascript: and the like)
+			u, err := url.Parse(l.URL)
+			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || len(l.URL) > maxLicenseURL {
+				return nil, InvalidError("a license URL must be an http(s) link")
+			}
+		}
+		out = append(out, l)
+	}
+	return out, nil
+}
+
 // imageIDs lists every image the event references (summary + story).
 func (in *EventInput) imageIDs() []string {
 	var ids []string
@@ -152,6 +195,11 @@ func (in *EventInput) normalize() error {
 		return err
 	}
 	in.Story = story
+	licenses, err := normalizeLicenses(in.Licenses)
+	if err != nil {
+		return err
+	}
+	in.Licenses = licenses
 	return nil
 }
 

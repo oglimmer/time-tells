@@ -34,6 +34,8 @@ CREATE TABLE IF NOT EXISTS events (
 );
 
 ALTER TABLE events ADD COLUMN IF NOT EXISTS story jsonb NOT NULL DEFAULT '[]';
+-- license / credit references: [{type: text|image, text, url}]
+ALTER TABLE events ADD COLUMN IF NOT EXISTS licenses jsonb NOT NULL DEFAULT '[]';
 
 -- public = listed on the home page; a hidden timeline is still reachable by its slug
 ALTER TABLE timelines ADD COLUMN IF NOT EXISTS public boolean NOT NULL DEFAULT true;

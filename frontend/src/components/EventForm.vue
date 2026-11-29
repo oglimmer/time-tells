@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, useId } from 'vue'
 import { api, errMsg } from '../api'
-import type { EventInput, TimelineEvent } from '../types'
+import type { EventInput, License, TimelineEvent } from '../types'
 import { cleanStory, toEditBlocks } from '../lib/story'
 import ImagePicker from './ImagePicker.vue'
 import StoryEditor from './StoryEditor.vue'
@@ -10,7 +10,7 @@ const props = defineProps<{ timelineId: string; event?: TimelineEvent }>()
 const emit = defineEmits<{ saved: [ev: TimelineEvent]; cancel: [] }>()
 
 const uid = useId()
-const form = reactive<Omit<EventInput, 'story'>>({
+const form = reactive<Omit<EventInput, 'story' | 'licenses'>>({
   title: props.event?.title ?? '',
   eventDate: props.event?.eventDate ?? '',
   datePrecision: props.event?.datePrecision ?? 'day',
@@ -18,6 +18,8 @@ const form = reactive<Omit<EventInput, 'story'>>({
   imageId: props.event?.imageId ?? null,
 })
 const story = ref(toEditBlocks(props.event?.story))
+const licenses = ref<License[]>((props.event?.licenses ?? []).map((l) => ({ ...l })))
+const MAX_LICENSES = 20 // server limit
 const error = ref('')
 const saving = ref(false)
 const imageBusy = ref(false)
@@ -34,7 +36,7 @@ function onPaste(e: ClipboardEvent) {
 async function submit() {
   error.value = ''
   saving.value = true
-  const body: EventInput = { ...form, title: form.title.trim(), story: cleanStory(story.value) }
+  const body: EventInput = { ...form, title: form.title.trim(), story: cleanStory(story.value), licenses: licenses.value }
   try {
     const ev = props.event
       ? await api.updateEvent(props.event.id, body)
@@ -81,6 +83,39 @@ async function submit() {
 
     <StoryEditor v-model="story" />
 
+    <fieldset class="licenses">
+      <legend>Licenses <span class="optional">(optional)</span></legend>
+      <p class="hint">Credit the sources of the text and images. Text and URL are both optional. Empty rows are not saved.</p>
+      <div v-for="(l, i) in licenses" :key="i" class="license" role="group" :aria-label="`License ${i + 1}`">
+        <div class="field">
+          <label :for="`${uid}-lt${i}`">Covers</label>
+          <select :id="`${uid}-lt${i}`" v-model="l.type">
+            <option value="text">Text</option>
+            <option value="image">Image</option>
+          </select>
+        </div>
+        <div class="field">
+          <label :for="`${uid}-lx${i}`">Text</label>
+          <input :id="`${uid}-lx${i}`" v-model="l.text" type="text" maxlength="300" placeholder="CC BY-SA 4.0, Jane Doe" />
+        </div>
+        <div class="field">
+          <label :for="`${uid}-lu${i}`">URL</label>
+          <input :id="`${uid}-lu${i}`" v-model="l.url" type="url" maxlength="2000" placeholder="https://…" />
+        </div>
+        <button type="button" class="btn" @click="licenses.splice(i, 1)">Remove</button>
+      </div>
+      <div>
+        <button
+          type="button"
+          class="btn"
+          :disabled="licenses.length >= MAX_LICENSES"
+          @click="licenses.push({ type: 'image', text: '', url: '' })"
+        >
+          Add license
+        </button>
+      </div>
+    </fieldset>
+
     <p v-if="error" class="error" role="alert">{{ error }}</p>
 
     <div class="buttons">
@@ -105,6 +140,38 @@ async function submit() {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
   gap: 1rem;
+}
+.licenses {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 1rem 0 0;
+  border: 0;
+  border-top: 1px solid var(--rule);
+}
+.licenses legend {
+  padding: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.licenses .hint {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+.optional {
+  font-weight: 400;
+  color: var(--muted);
+}
+.license {
+  display: grid;
+  grid-template-columns: 8rem 1fr 1fr auto;
+  align-items: end;
+  gap: 0.5rem;
+}
+@media (max-width: 40rem) {
+  .license {
+    grid-template-columns: 1fr;
+  }
 }
 .event-form:focus {
   outline: none;

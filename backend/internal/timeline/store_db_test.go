@@ -144,7 +144,8 @@ func TestEventTouchDB(t *testing.T) {
 	}
 	bumped("create")
 	in.Title = "e2"
-	if e, err = s.UpdateEvent(ctx, owner, e.ID, in); err != nil || e.Title != "e2" {
+	in.Licenses = []License{{Type: "image", Text: "CC BY 4.0", URL: "https://creativecommons.org/licenses/by/4.0/"}}
+	if e, err = s.UpdateEvent(ctx, owner, e.ID, in); err != nil || e.Title != "e2" || len(e.Licenses) != 1 || e.Licenses[0] != in.Licenses[0] {
 		t.Fatalf("update: %+v %v", e, err)
 	}
 	bumped("update")

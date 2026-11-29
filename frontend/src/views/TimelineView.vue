@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LicenseList from '../components/LicenseList.vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { errMsg, errStatus, imageUrl } from '../api'
@@ -127,6 +128,7 @@ onBeforeUnmount(() => {
             <div class="text">
               <h2>{{ ev.title }}</h2>
               <div v-if="ev.body" class="body md" v-html="renderMarkdown(ev.body)"></div>
+              <LicenseList v-if="ev.licenses?.length" :licenses="ev.licenses" />
               <RouterLink v-if="ev.story?.length" class="more" :to="`/t/${slug}/e/${ev.id}`">Read the full story</RouterLink>
             </div>
           </article>

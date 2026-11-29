@@ -39,6 +39,7 @@ type Event struct {
 	Body          string       `json:"body"`
 	ImageID       *string      `json:"imageId"`
 	Story         []StoryBlock `json:"story"`
+	Licenses      []License    `json:"licenses"`
 }
 
 type Detail struct {
@@ -49,7 +50,7 @@ type Detail struct {
 type Store struct{ DB *pgxpool.Pool }
 
 const tlCols = `t.id::text, t.slug, t.title, t.description, t.public, t.owner_name, t.created_at, t.updated_at`
-const evCols = `e.id::text, e.timeline_id::text, e.title, to_char(e.event_date, 'YYYY-MM-DD'), e.date_precision, e.body, e.image_id::text, e.story`
+const evCols = `e.id::text, e.timeline_id::text, e.title, to_char(e.event_date, 'YYYY-MM-DD'), e.date_precision, e.body, e.image_id::text, e.story, e.licenses`
 
 func scanTimeline(row pgx.Row) (Timeline, error) {
 	var t Timeline
@@ -59,7 +60,7 @@ func scanTimeline(row pgx.Row) (Timeline, error) {
 
 func scanEvent(row pgx.Row) (Event, error) {
 	var e Event
-	err := row.Scan(&e.ID, &e.TimelineID, &e.Title, &e.EventDate, &e.DatePrecision, &e.Body, &e.ImageID, &e.Story)
+	err := row.Scan(&e.ID, &e.TimelineID, &e.Title, &e.EventDate, &e.DatePrecision, &e.Body, &e.ImageID, &e.Story, &e.Licenses)
 	return e, notFound(err)
 }
 
@@ -203,9 +204,9 @@ func (s *Store) CreateEvent(ctx context.Context, owner, timelineID string, in Ev
 	if err := s.checkEvent(ctx, owner, &in); err != nil {
 		return Event{}, err
 	}
-	return scanEvent(s.DB.QueryRow(ctx, `WITH e AS (INSERT INTO events (timeline_id, title, event_date, date_precision, body, image_id, story)
-		SELECT t.id, $3, $4, $5, $6, $7, $8 FROM timelines t WHERE t.id = $1 AND t.owner_sub = $2 RETURNING *)`+touchSQL+`
-		SELECT `+evCols+` FROM e`, timelineID, owner, in.Title, in.EventDate, in.DatePrecision, in.Body, in.ImageID, in.Story))
+	return scanEvent(s.DB.QueryRow(ctx, `WITH e AS (INSERT INTO events (timeline_id, title, event_date, date_precision, body, image_id, story, licenses)
+		SELECT t.id, $3, $4, $5, $6, $7, $8, $9 FROM timelines t WHERE t.id = $1 AND t.owner_sub = $2 RETURNING *)`+touchSQL+`
+		SELECT `+evCols+` FROM e`, timelineID, owner, in.Title, in.EventDate, in.DatePrecision, in.Body, in.ImageID, in.Story, in.Licenses))
 }
 
 func (s *Store) UpdateEvent(ctx context.Context, owner, id string, in EventInput) (Event, error) {
@@ -215,9 +216,9 @@ func (s *Store) UpdateEvent(ctx context.Context, owner, id string, in EventInput
 	if err := s.checkEvent(ctx, owner, &in); err != nil {
 		return Event{}, err
 	}
-	return scanEvent(s.DB.QueryRow(ctx, `WITH e AS (UPDATE events e SET title = $3, event_date = $4, date_precision = $5, body = $6, image_id = $7, story = $8, updated_at = now()
+	return scanEvent(s.DB.QueryRow(ctx, `WITH e AS (UPDATE events e SET title = $3, event_date = $4, date_precision = $5, body = $6, image_id = $7, story = $8, licenses = $9, updated_at = now()
 		FROM timelines t WHERE e.id = $1 AND e.timeline_id = t.id AND t.owner_sub = $2 RETURNING e.*)`+touchSQL+`
-		SELECT `+evCols+` FROM e`, id, owner, in.Title, in.EventDate, in.DatePrecision, in.Body, in.ImageID, in.Story))
+		SELECT `+evCols+` FROM e`, id, owner, in.Title, in.EventDate, in.DatePrecision, in.Body, in.ImageID, in.Story, in.Licenses))
 }
 
 func (s *Store) DeleteEvent(ctx context.Context, owner, id string) error {

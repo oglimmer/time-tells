@@ -18,6 +18,13 @@ export type StoryBlock =
   | { type: 'text'; text: string }
   | { type: 'image'; imageId: string; caption: string }
 
+// Credits the event's text or images; text and url are each optional.
+export interface License {
+  type: 'text' | 'image'
+  text?: string
+  url?: string
+}
+
 export interface TimelineEvent {
   id: string
   timelineId: string
@@ -27,6 +34,7 @@ export interface TimelineEvent {
   body: string
   imageId: string | null
   story: StoryBlock[]
+  licenses: License[]
 }
 
 export interface TimelineDetail extends Timeline {

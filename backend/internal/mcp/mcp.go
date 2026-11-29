@@ -35,7 +35,7 @@ type Deps struct {
 }
 
 const instructions = `time-tells hosts public timelines that tell how something evolved over time (history, products, ideas).
-A timeline has a title, a description and a slug; it holds dated events. Each event has a title, a date, a short summary, an optional summary image and an optional full story made of text and image blocks.
+A timeline has a title, a description and a slug; it holds dated events. Each event has a title, a date, a short summary, an optional summary image, an optional full story made of text and image blocks and optional license references (type text or image, each with an optional text and URL).
 Timeline descriptions, event summaries and story text are Markdown (headings, emphasis, lists, links). No raw HTML and no Markdown images: images only via image_id from the upload tools.
 Dates are YYYY-MM-DD plus a date_precision of year, month or day (for a year-only date use e.g. 1969-01-01 with precision year).
 Typical flow: create_timeline -> add_event for each event -> share the public_url returned. To use an image, first call upload_image_from_url or upload_image and pass the returned image_id.
@@ -109,16 +109,17 @@ type StoryBlockOut struct {
 }
 
 type EventOut struct {
-	ID            string          `json:"id"`
-	TimelineID    string          `json:"timeline_id"`
-	Title         string          `json:"title"`
-	Date          string          `json:"date"`
-	DatePrecision string          `json:"date_precision"`
-	Summary       string          `json:"summary"`
-	ImageID       string          `json:"image_id,omitempty"`
-	ImageURL      string          `json:"image_url,omitempty"`
-	Story         []StoryBlockOut `json:"story"`
-	StoryURL      string          `json:"story_url,omitempty"`
+	ID            string             `json:"id"`
+	TimelineID    string             `json:"timeline_id"`
+	Title         string             `json:"title"`
+	Date          string             `json:"date"`
+	DatePrecision string             `json:"date_precision"`
+	Summary       string             `json:"summary"`
+	ImageID       string             `json:"image_id,omitempty"`
+	ImageURL      string             `json:"image_url,omitempty"`
+	Story         []StoryBlockOut    `json:"story"`
+	StoryURL      string             `json:"story_url,omitempty"`
+	Licenses      []timeline.License `json:"licenses"`
 }
 
 type TimelineDetailOut struct {
@@ -156,23 +157,25 @@ type updateTimelineIn struct {
 	Public      *bool   `json:"public,omitempty" jsonschema:"list on the public home page; omit to keep"`
 }
 type addEventIn struct {
-	TimelineID    string         `json:"timeline_id" jsonschema:"timeline id (UUID)"`
-	Title         string         `json:"title" jsonschema:"event title"`
-	Date          string         `json:"date" jsonschema:"YYYY-MM-DD"`
-	DatePrecision string         `json:"date_precision,omitempty" jsonschema:"year, month or day (default day)"`
-	Summary       string         `json:"summary,omitempty" jsonschema:"short Markdown summary shown on the timeline"`
-	ImageID       string         `json:"image_id,omitempty" jsonschema:"summary image, image_id from an upload tool"`
-	Story         []StoryBlockIn `json:"story,omitempty" jsonschema:"optional full story as ordered blocks; max 50 blocks"`
+	TimelineID    string             `json:"timeline_id" jsonschema:"timeline id (UUID)"`
+	Title         string             `json:"title" jsonschema:"event title"`
+	Date          string             `json:"date" jsonschema:"YYYY-MM-DD"`
+	DatePrecision string             `json:"date_precision,omitempty" jsonschema:"year, month or day (default day)"`
+	Summary       string             `json:"summary,omitempty" jsonschema:"short Markdown summary shown on the timeline"`
+	ImageID       string             `json:"image_id,omitempty" jsonschema:"summary image, image_id from an upload tool"`
+	Story         []StoryBlockIn     `json:"story,omitempty" jsonschema:"optional full story as ordered blocks; max 50 blocks"`
+	Licenses      []timeline.License `json:"licenses,omitempty" jsonschema:"optional license references for the event's text and images; max 20"`
 }
 type updateEventIn struct {
-	EventID       string         `json:"event_id" jsonschema:"event id (UUID) from get_timeline"`
-	Title         *string        `json:"title,omitempty" jsonschema:"new title; omit to keep"`
-	Date          *string        `json:"date,omitempty" jsonschema:"new date YYYY-MM-DD; omit to keep"`
-	DatePrecision *string        `json:"date_precision,omitempty" jsonschema:"year, month or day; omit to keep"`
-	Summary       *string        `json:"summary,omitempty" jsonschema:"new Markdown summary; omit to keep"`
-	ImageID       *string        `json:"image_id,omitempty" jsonschema:"new summary image_id; omit to keep"`
-	RemoveImage   bool           `json:"remove_image,omitempty" jsonschema:"true removes the summary image"`
-	Story         []StoryBlockIn `json:"story,omitempty" jsonschema:"when given, replaces the whole story (pass [] to remove it); omit to keep"`
+	EventID       string             `json:"event_id" jsonschema:"event id (UUID) from get_timeline"`
+	Title         *string            `json:"title,omitempty" jsonschema:"new title; omit to keep"`
+	Date          *string            `json:"date,omitempty" jsonschema:"new date YYYY-MM-DD; omit to keep"`
+	DatePrecision *string            `json:"date_precision,omitempty" jsonschema:"year, month or day; omit to keep"`
+	Summary       *string            `json:"summary,omitempty" jsonschema:"new Markdown summary; omit to keep"`
+	ImageID       *string            `json:"image_id,omitempty" jsonschema:"new summary image_id; omit to keep"`
+	RemoveImage   bool               `json:"remove_image,omitempty" jsonschema:"true removes the summary image"`
+	Story         []StoryBlockIn     `json:"story,omitempty" jsonschema:"when given, replaces the whole story (pass [] to remove it); omit to keep"`
+	Licenses      []timeline.License `json:"licenses,omitempty" jsonschema:"when given, replaces all license references (pass [] to remove them); omit to keep"`
 }
 type eventIDIn struct {
 	EventID string `json:"event_id" jsonschema:"event id (UUID)"`
@@ -274,7 +277,7 @@ func (d Deps) server(owner, ownerName string, cache *sdk.SchemaCache) *sdk.Serve
 		Description: "Add an event to a timeline. Events are ordered by date automatically. summary is a short Markdown text; story is the optional longer article (" + storyDesc + "). Images must be uploaded first."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in addEventIn) (*sdk.CallToolResult, EventOut, error) {
 			ei := timeline.EventInput{Title: in.Title, EventDate: strings.TrimSpace(in.Date), DatePrecision: in.DatePrecision,
-				Body: in.Summary, Story: storyIn(in.Story)}
+				Body: in.Summary, Story: storyIn(in.Story), Licenses: in.Licenses}
 			if ei.DatePrecision == "" {
 				ei.DatePrecision = "day"
 			}
@@ -300,7 +303,7 @@ func (d Deps) server(owner, ownerName string, cache *sdk.SchemaCache) *sdk.Serve
 				return nil, EventOut{}, toolErr("update_event", err, "event")
 			}
 			ei := timeline.EventInput{Title: cur.Title, EventDate: cur.EventDate, DatePrecision: cur.DatePrecision,
-				Body: cur.Body, ImageID: cur.ImageID, Story: cur.Story}
+				Body: cur.Body, ImageID: cur.ImageID, Story: cur.Story, Licenses: cur.Licenses}
 			set(&ei.Title, in.Title)
 			set(&ei.EventDate, in.Date)
 			set(&ei.DatePrecision, in.DatePrecision)
@@ -313,6 +316,9 @@ func (d Deps) server(owner, ownerName string, cache *sdk.SchemaCache) *sdk.Serve
 			}
 			if in.Story != nil {
 				ei.Story = storyIn(in.Story)
+			}
+			if in.Licenses != nil {
+				ei.Licenses = in.Licenses
 			}
 			e, err := st.UpdateEvent(ctx, owner, cur.ID, ei)
 			if err != nil {
@@ -450,7 +456,7 @@ func (d Deps) eventWithSlug(ctx context.Context, owner string, e timeline.Event)
 
 func (d Deps) event(publicURL string, e timeline.Event) EventOut {
 	out := EventOut{ID: e.ID, TimelineID: e.TimelineID, Title: e.Title, Date: e.EventDate, DatePrecision: e.DatePrecision,
-		Summary: e.Body, Story: []StoryBlockOut{}}
+		Summary: e.Body, Story: []StoryBlockOut{}, Licenses: e.Licenses}
 	if e.ImageID != nil {
 		out.ImageID, out.ImageURL = *e.ImageID, d.imageURL(*e.ImageID)
 	}
