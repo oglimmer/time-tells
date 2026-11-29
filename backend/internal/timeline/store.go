@@ -25,7 +25,9 @@ type Timeline struct {
 
 type Summary struct {
 	Timeline
-	EventCount int `json:"eventCount"`
+	EventCount int  `json:"eventCount"`
+	FirstYear  *int `json:"firstYear"` // nil when there are no events
+	LastYear   *int `json:"lastYear"`
 }
 
 type Event struct {
@@ -78,15 +80,17 @@ func slugErr(err error) error {
 
 // List returns timelines newest-updated first; owner "" means all public ones.
 func (s *Store) List(ctx context.Context, owner string) ([]Summary, error) {
-	rows, err := s.DB.Query(ctx, `SELECT `+tlCols+`, (SELECT count(*) FROM events e WHERE e.timeline_id = t.id)
-		FROM timelines t WHERE ($1 = '' AND t.public) OR t.owner_sub = $1 ORDER BY t.updated_at DESC`, owner)
+	rows, err := s.DB.Query(ctx, `SELECT `+tlCols+`, ev.n, ev.first, ev.last
+		FROM timelines t, LATERAL (SELECT count(*) n, extract(year FROM min(e.event_date))::int first,
+			extract(year FROM max(e.event_date))::int last FROM events e WHERE e.timeline_id = t.id) ev
+		WHERE ($1 = '' AND t.public) OR t.owner_sub = $1 ORDER BY t.updated_at DESC`, owner)
 	if err != nil {
 		return nil, err
 	}
 	out := []Summary{}
 	for rows.Next() {
 		var x Summary
-		if err := rows.Scan(&x.ID, &x.Slug, &x.Title, &x.Description, &x.Public, &x.OwnerName, &x.CreatedAt, &x.UpdatedAt, &x.EventCount); err != nil {
+		if err := rows.Scan(&x.ID, &x.Slug, &x.Title, &x.Description, &x.Public, &x.OwnerName, &x.CreatedAt, &x.UpdatedAt, &x.EventCount, &x.FirstYear, &x.LastYear); err != nil {
 			return nil, err
 		}
 		out = append(out, x)

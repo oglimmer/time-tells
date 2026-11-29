@@ -42,3 +42,18 @@ export function formatAgo(iso: string, now = Date.now()): string {
   if (s < 86400) return rtf.format(-Math.floor(s / 3600), 'hour')
   return rtf.format(-Math.floor(s / 86400), 'day')
 }
+
+/** Round year ticks that cover [min, max] in about `target` steps (1-2-5 steps, never under 1 year). */
+export function yearTicks(min: number, max: number, target = 5): number[] {
+  const raw = Math.max(max - min, 1) / target
+  const mag = 10 ** Math.floor(Math.log10(raw))
+  const step = Math.max(1, [1, 2, 5, 10].find((m) => m * mag >= raw)! * mag)
+  const lo = Math.floor(min / step) * step
+  const hi = Math.max(Math.ceil(max / step) * step, lo + step)
+  const out: number[] = []
+  for (let y = lo; y <= hi; y += step) out.push(y)
+  return out
+}
+
+/** Year label: -500 → "500 BC". */
+export const formatYear = (y: number) => (y < 0 ? `${-y} BC` : `${y}`)

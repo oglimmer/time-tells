@@ -10,6 +10,8 @@ export interface Timeline {
   createdAt: string
   updatedAt: string
   eventCount?: number
+  firstYear?: number | null // list only; null when there are no events
+  lastYear?: number | null
 }
 
 export type StoryBlock =

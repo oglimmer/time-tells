@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatAgo, formatDay, formatEventDate, suggestSlug } from './format'
+import { formatAgo, formatDay, formatEventDate, suggestSlug, yearTicks } from './format'
 
 describe('formatEventDate', () => {
   it('formats by precision', () => {
@@ -34,5 +34,16 @@ describe('formatAgo', () => {
   })
   it('falls back to the date', () => {
     expect(formatAgo('2026-10-01T12:00:00Z', now)).toBe(formatDay('2026-10-01T12:00:00Z'))
+  })
+})
+
+describe('yearTicks', () => {
+  it('covers the range with round steps', () => {
+    expect(yearTicks(1957, 2024)).toEqual([1940, 1960, 1980, 2000, 2020, 2040])
+    expect(yearTicks(1800, 2000)).toEqual([1800, 1850, 1900, 1950, 2000])
+  })
+  it('never collapses to one tick or a fractional step', () => {
+    expect(yearTicks(2024, 2024)).toEqual([2024, 2025])
+    expect(yearTicks(-500, 1500).every(Number.isInteger)).toBe(true)
   })
 })
