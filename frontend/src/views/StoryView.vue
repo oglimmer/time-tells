@@ -17,6 +17,10 @@ const notFound = ref(false)
 const error = ref('')
 
 const event = computed(() => timeline.value?.events.find((e) => e.id === props.eventId) ?? null)
+// a story block repeating the summary image is shown once, as the hero, with its caption
+const heroBlock = computed(() =>
+  event.value?.story.find((b) => b.type === 'image' && b.imageId === event.value!.imageId),
+)
 const back = computed(() => `/t/${props.slug}#e-${props.eventId}`)
 
 async function load() {
@@ -78,12 +82,13 @@ onBeforeUnmount(() => {
 
           <figure v-if="event.imageId" class="wide hero">
             <img :src="imageUrl(event.imageId)" :alt="event.title" decoding="async" />
+            <figcaption v-if="heroBlock?.type === 'image' && heroBlock.caption">{{ heroBlock.caption }}</figcaption>
           </figure>
 
           <div class="story">
             <template v-for="(b, i) in event.story" :key="i">
               <div v-if="b.type === 'text'" class="para md" v-html="renderMarkdown(b.text)"></div>
-              <figure v-else-if="b.type === 'image'" class="wide">
+              <figure v-else-if="b.type === 'image' && b !== heroBlock" class="wide">
                 <img :src="imageUrl(b.imageId)" :alt="b.caption || event.title" loading="lazy" decoding="async" />
                 <figcaption v-if="b.caption">{{ b.caption }}</figcaption>
               </figure>
